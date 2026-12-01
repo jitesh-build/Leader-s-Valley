@@ -57,7 +57,7 @@ export default function HealthCard({ health }: { health: HealthView }) {
           </button>
 
           {open && (
-            <div role="menu" aria-label="Clan health measures" className="absolute right-0 top-full z-40 mt-1 w-[330px] max-w-[85vw] rounded-xl border border-line bg-card p-2 shadow-2xl">
+            <div role="menu" aria-label="Clan health measures" className="absolute right-0 top-full z-40 mt-1 w-[330px] max-w-[85vw] rounded-xl border border-line bg-black p-2 shadow-2xl">
               <div className="px-3 pb-1 pt-2 text-[10px] font-semibold tracking-[0.14em] text-muted">CHOOSE WHAT COUNTS</div>
               <ul className="max-h-[360px] overflow-y-auto">
                 {menu.map((m) => {
