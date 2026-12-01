@@ -1,27 +1,59 @@
-import type { RawClan, RawLeagueGroup, RawRaidSeason, RawWar } from "../types/clash";
-import { mapLeagueGroup, mapMember, mapRaidSeason, mapWar } from "./clashMappers";
+// server/src/services/clashMembersReport.ts
+import type { RawClan, RawRaidSeason } from "../types/clash";
+import type { DonationTotals } from "./clanHistory";
+import { mapMember, mapRaidSeason } from "./clashMappers";
+
+interface SavedAttack {
+  stars?: number | null;
+  destructionPercentage?: number | null;
+}
+interface SavedMember {
+  tag?: string | null;
+  attacks?: SavedAttack[];
+}
+/** A finished war / CWL round as saved by services/clanHistory.ts. */
+export interface SavedWar {
+  key: string;
+  season?: string | null;
+  round?: number | null;
+  opponentName?: string | null;
+  opponentTag?: string | null;
+  teamSize: number;
+  attacksPerMember: number;
+  endTime: Date;
+  registered?: string[];
+  members: SavedMember[];
+}
 
 export interface MembersReportInput {
   clan: RawClan;
-  /** The regular clan war (may be { state: "notInWar" }). */
-  war: RawWar | null;
-  /** The CWL group plus our war in every round that has started (null war = not found). */
-  cwl: { group: RawLeagueGroup; wars: { round: number; war: RawWar | null }[] } | null;
-  /** Capital raid weekends, newest first. */
+  /** Finished regular wars of the last 30 days, newest first. */
+  wars: SavedWar[];
+  /** The last 6 CWL seasons that are over, newest first. */
+  cwlSeasons: { season: string; rounds: SavedWar[] }[];
+  /** Capital raid weekends, newest first (the one still running is dropped here). */
   raids: RawRaidSeason[];
+  donations: DonationTotals;
   unavailable: string[];
 }
 
+const attacksOf = (m: SavedMember) => (m.attacks ?? []).map((a) => ({ stars: a.stars ?? 0, destructionPercentage: a.destructionPercentage ?? 0 }));
+
 /**
- * Everything the Members page needs in one response: the roster, the current war per member,
- * every CWL round per member, and the recent capital raid weekends per member.
- * Only data the official API really provides — no join dates, war history or clan games.
+ * Everything the Members page needs in one response, ALL of it finished (nothing that is still running):
+ *  - the roster with donations (this season, and the total since the server started tracking),
+ *  - every regular war that ended in the last 30 days,
+ *  - the last 6 Clan War League seasons that are over,
+ *  - the last 6 capital raid weekends that ended.
+ * The game itself only shows what is happening now, so wars, CWL rounds and donations are saved by the
+ * server as they finish (see services/clanHistory.ts) — history builds up from the day the clan is connected.
  */
 export function buildMembersReport(input: MembersReportInput) {
   const { clan } = input;
 
   const members = (clan.memberList ?? []).map((raw) => {
     const m = mapMember(raw);
+    const total = input.donations.byTag.get(m.tag);
     return {
       tag: m.tag,
       name: m.name,
@@ -31,70 +63,49 @@ export function buildMembersReport(input: MembersReportInput) {
       clanRank: m.clanRank,
       donations: m.donations,
       donationsReceived: m.donationsReceived,
+      /** Since the server started tracking this clan. Never lower than this season's numbers. */
+      donationTotal: { donated: Math.max(total?.donated ?? 0, m.donations), received: Math.max(total?.received ?? 0, m.donationsReceived) },
     };
   });
 
-  // ---- the regular war
-  const mapped = input.war ? mapWar(input.war, clan.tag) : null;
-  let war = null;
-  if (mapped && "clan" in mapped) {
-    const enemyPosition = new Map(mapped.opponent.members.map((m) => [m.tag, m.mapPosition]));
-    war = {
-      state: mapped.state,
-      teamSize: mapped.teamSize ?? Math.max(mapped.clan.members.length, mapped.opponent.members.length),
-      attacksPerMember: mapped.attacksPerMember ?? 2,
-      startTime: mapped.startTime,
-      endTime: mapped.endTime,
-      opponent: { name: mapped.opponent.name, tag: mapped.opponent.tag },
-      members: mapped.clan.members.map((m) => ({
-        tag: m.tag,
-        mapPosition: m.mapPosition,
-        attacks: m.attacks.map((a) => ({
-          stars: a.stars,
-          destructionPercentage: a.destructionPercentage,
-          order: a.order,
-          defenderPosition: enemyPosition.get(a.defenderTag) ?? null,
-        })),
-        opponentAttacks: m.opponentAttacks,
-        bestOpponentAttack: m.bestOpponentAttack,
-      })),
-    };
-  }
+  const wars = input.wars.map((w) => ({
+    key: w.key,
+    endTime: w.endTime.toISOString(),
+    opponent: { name: w.opponentName ?? null, tag: w.opponentTag ?? null },
+    teamSize: w.teamSize,
+    attacksPerMember: w.attacksPerMember,
+    members: w.members.map((m) => ({ tag: m.tag ?? "", attacks: attacksOf(m) })),
+  }));
 
-  // ---- Clan War League
-  let cwl = null;
-  if (input.cwl) {
-    const group = mapLeagueGroup(input.cwl.group, clan.tag);
-    const us = group.clans.find((c) => c.isUs);
-    cwl = {
-      season: group.season,
-      state: group.state,
-      /** Everyone registered for this CWL (the lineup pool). */
-      registered: (us?.members ?? []).map((m) => m.tag),
-      roundsTotal: group.rounds.length || 7,
-      rounds: input.cwl.wars.map(({ round, war: raw }) => {
-        const w = raw ? mapWar(raw, clan.tag) : null;
-        if (!w || !("clan" in w)) return { round, state: null, startTime: null, endTime: null, opponent: null, members: [] };
-        return {
-          round,
-          state: w.state,
-          startTime: w.startTime,
-          endTime: w.endTime,
-          opponent: { name: w.opponent.name, tag: w.opponent.tag },
-          members: w.clan.members.map((m) => ({
-            tag: m.tag,
-            attacks: m.attacks.map((a) => ({ stars: a.stars, destructionPercentage: a.destructionPercentage })),
-          })),
-        };
-      }),
-    };
-  }
+  const cwlSeasons = input.cwlSeasons.map(({ season, rounds }) => ({
+    season,
+    /** Rounds the server saved for this season (7 for a complete one). */
+    roundsSaved: rounds.length,
+    registered: [...new Set(rounds.flatMap((r) => r.registered ?? []))],
+    rounds: rounds.map((r) => ({
+      round: r.round ?? 0,
+      endTime: r.endTime.toISOString(),
+      opponent: r.opponentName ?? null,
+      members: r.members.map((m) => ({ tag: m.tag ?? "", attacks: attacksOf(m) })),
+    })),
+  }));
 
-  // ---- capital raid weekends (just what the members table needs)
-  const raids = input.raids.map((r) => {
-    const s = mapRaidSeason(r);
-    return { state: s.state, startTime: s.startTime, endTime: s.endTime, totalLoot: s.totalLoot, members: s.members };
-  });
+  const raids = input.raids
+    .filter((r) => r.state === "ended")
+    .slice(0, 6)
+    .map((r) => {
+      const s = mapRaidSeason(r);
+      return { state: s.state, startTime: s.startTime, endTime: s.endTime, totalLoot: s.totalLoot, members: s.members };
+    });
 
-  return { clanTag: clan.tag, fetchedAt: new Date().toISOString(), members, war, cwl, raids, unavailable: input.unavailable };
+  return {
+    clanTag: clan.tag,
+    fetchedAt: new Date().toISOString(),
+    members,
+    wars,
+    cwlSeasons,
+    raids,
+    tracking: { donationsSince: input.donations.since },
+    unavailable: input.unavailable,
+  };
 }

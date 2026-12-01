@@ -1,3 +1,4 @@
+// client/src/Features/CapitalHall/types.ts
 /**
  * Where the data comes from:
  *  /clans/{tag}                    -> capital hall level + district levels, capital league + points   [API]
@@ -52,6 +53,32 @@ export interface RaidHistoryItem {
   label: string;
   totalLoot: number;
   medals: number;
+}
+
+/** One player in one raid weekend. */
+export interface WeekendRaider {
+  tag: string;
+  name: string;
+  attacks: number;
+  attackLimit: number;
+  looted: number;
+}
+
+/** One of the last 6 raid weekends, ready to show when its date is clicked. */
+export interface WeekendBoard {
+  id: string;
+  state: "ongoing" | "ended";
+  startTime: string | null;
+  endTime: string | null;
+  /** "Current", "Previous", or the dates. */
+  label: string;
+  /** "Nov 28 – Dec 1" */
+  dates: string;
+  totalLoot: number;
+  totalAttacks: number;
+  attackLimit: number;
+  /** Everyone listed for that weekend, most gold first. */
+  raiders: WeekendRaider[];
 }
 
 /** One clan member across the raid weekends we have data for. */

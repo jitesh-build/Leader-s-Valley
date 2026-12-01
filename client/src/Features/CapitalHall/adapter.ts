@@ -1,6 +1,7 @@
+// client/src/Features/CapitalHall/adapter.ts
 import type { ApiCapital } from "../../lib/clashApi";
 import { CAPITAL_HALL_MAX_LEVEL, CAPITAL_PEAK_ID, CAPITAL_PEAK_NAME, DISTRICT_HALL_MAX_LEVEL } from "./gameData";
-import type { CapitalInfo, District, RaidHistoryItem, RaidWeekend, Raider } from "./types";
+import type { CapitalInfo, District, RaidHistoryItem, RaidWeekend, Raider, WeekendBoard } from "./types";
 
 export interface CapitalData {
   /** false = the clan hasn't unlocked the Clan Capital. */
@@ -11,6 +12,8 @@ export interface CapitalData {
   /** Earlier weekends, oldest first. */
   history: RaidHistoryItem[];
   raiders: Raider[];
+  /** The last 6 weekends (newest first), each with every raider, for the date picker. */
+  weekends: WeekendBoard[];
   /** Clan members who aren't listed in the latest weekend at all. */
   noActivity: { tag: string; name: string }[];
   /** How many weekends the leaderboards add up. */
@@ -95,6 +98,25 @@ export function adaptCapital(api: ApiCapital): CapitalData {
       };
     });
 
+  // ---- the last 6 weekends, newest first, for the date picker
+  const previousIndex = latest?.state === "ongoing" ? 1 : 0;
+  const weekends: WeekendBoard[] = seasons.slice(0, 6).map((s, i) => {
+    const ongoing = s.state === "ongoing";
+    const dates = `${dayLabel(s.startTime)} – ${dayLabel(s.endTime)}`;
+    return {
+      id: `${s.startTime ?? i}`,
+      state: ongoing ? "ongoing" : "ended",
+      startTime: s.startTime,
+      endTime: s.endTime,
+      label: ongoing ? "Current" : i === previousIndex ? "Previous" : dates,
+      dates,
+      totalLoot: s.totalLoot,
+      totalAttacks: s.totalAttacks,
+      attackLimit: s.attackLimit,
+      raiders: [...s.members].sort((a, b) => b.looted - a.looted || a.name.localeCompare(b.name)),
+    };
+  });
+
   const noActivity = latest ? api.clanMembers.filter((m) => !latestByTag.has(m.tag)) : [];
 
   return {
@@ -103,6 +125,7 @@ export function adaptCapital(api: ApiCapital): CapitalData {
     weekend,
     history,
     raiders,
+    weekends,
     noActivity,
     weekendsTracked: seasons.length,
   };

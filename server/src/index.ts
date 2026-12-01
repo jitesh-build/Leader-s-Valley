@@ -13,6 +13,7 @@ import clashRouter from "./routes/clash";
 import authRouter from "./routes/auth";
 import accountDataRouter from "./routes/accountData";
 import accountClanRouter from "./routes/accountClan";
+import { startHistoryRecorder } from "./services/clanHistory";
 import { HttpError } from "./asyncHandler";
 
 dotenv.config();
@@ -73,6 +74,8 @@ initSocket(httpServer);
 
 async function main(): Promise<void> {
   await connectDB(MONGODB_URI);
+  // saves finished wars / CWL rounds / donations of connected clans every 30 minutes, even when nobody has the site open
+  startHistoryRecorder();
   httpServer.listen(PORT, () => {
     // eslint-disable-next-line no-console
     console.log(`server is running sucessfully`);

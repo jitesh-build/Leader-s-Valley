@@ -7,7 +7,6 @@
  */
 export const ACCOUNT_DATA_KEYS = [
   "clan-settings-v1",
-  "clanwar-source-v1",
   "clanwar-rules-v1",
   "members-notes-v1",
   "role-criteria-v1",

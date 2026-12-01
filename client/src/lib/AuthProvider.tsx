@@ -1,7 +1,7 @@
+// client/src/lib/AuthProvider.tsx
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { authApi, clanApi, type AccountClan, type AccountProfile, type ConnectClanInput } from "./authApi";
 import { clearPersistedCache, flushPersisted, hydrateAccountStorage, setCloudSyncEnabled } from "./persist";
-import { seedLeaderName } from "../Features/Settings/settingsStore";
 
 type Status = "loading" | "authed" | "anon";
 
@@ -31,7 +31,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const afterSignedIn = useCallback(async (u: AccountProfile) => {
     setCloudSyncEnabled(false);
     await hydrateAccountStorage();
-    seedLeaderName(u.username);
     setCloudSyncEnabled(true);
     setUser(u);
     setStatus("authed");
@@ -112,4 +111,14 @@ export function useAuth(): AuthState {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error("useAuth must be used inside <AuthProvider />");
   return ctx;
+}
+
+
+/**
+ * The name the app calls the signed-in leader: their Clash of Clans name, taken from the in-game API token
+ * check when they connected the clan. Before a clan is connected it falls back to their username.
+ */
+export function useDisplayName(): string {
+  const { user } = useAuth();
+  return user?.clans[0]?.playerName ?? user?.username ?? "Leader";
 }

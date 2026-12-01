@@ -1,3 +1,4 @@
+// client/src/Features/Settings/components/ComingSoonSection.tsx
 import { BellRing, Building2, Users } from "lucide-react";
 import { Chip, SectionCard } from "./ui";
 
@@ -9,7 +10,7 @@ const ITEMS = [
 
 export default function ComingSoonSection() {
   return (
-    <SectionCard id="soon" eyebrow="ON THE ROADMAP" title="Coming soon" description="These need a backend with sign-in first, so they're not available yet.">
+    <SectionCard id="soon" eyebrow="ON THE ROADMAP" title="Coming soon" description="Planned, but not available yet.">
       <ul className="grid gap-3 md:grid-cols-3">
         {ITEMS.map(({ icon: Icon, title, text }) => (
           <li key={title} className="rounded-xl border border-dashed border-line bg-panel p-4">

@@ -1,3 +1,4 @@
+// client/src/Features/Home/data/buildHome.ts
 import { Landmark, ShieldCheck, Swords, UserPlus } from "lucide-react";
 import type { ApiOverview } from "../../../lib/clashApi";
 import type { HealthMetric, NavBadge, Stat } from "../types";
@@ -86,7 +87,10 @@ export interface HealthView {
   score: number | null;
   title: string;
   text: string;
+  /** The measures the leader chose (they make up the score). */
   metrics: HealthMetric[];
+  /** Every measure there is, chosen or not, for the "choose measures" menu. */
+  all: HealthMetric[];
 }
 
 /** Score -> headline. */
@@ -98,24 +102,28 @@ function healthWords(score: number | null): { title: string; text: string } {
   return { title: "Falling behind", text: "Time for a clan pep talk." };
 }
 
-export function buildHealth(o: ApiOverview | null): HealthView {
+/** Shown while the first load is running. */
+const PLACEHOLDER_MEASURES: HealthMetric[] = [
+  { id: "donations", label: "Donations", value: null },
+  { id: "raids", label: "Capital raids", value: null },
+  { id: "war", label: "War attacks", value: null },
+];
+
+/**
+ * The clan health card: only the measures the leader chose count, and the score is their average
+ * (measures the game has no data for right now are skipped, not counted as zero).
+ */
+export function buildHealth(o: ApiOverview | null, enabled: string[]): HealthView {
   if (!o) {
-    return {
-      score: null,
-      title: "Loading…",
-      text: "Checking the clan's numbers.",
-      metrics: [
-        { label: "Donations", value: null },
-        { label: "Capital raids", value: null },
-        { label: "War attacks", value: null },
-      ],
-    };
+    return { score: null, title: "Loading…", text: "Checking the clan's numbers.", metrics: PLACEHOLDER_MEASURES, all: PLACEHOLDER_MEASURES };
   }
-  return {
-    score: o.health.score,
-    ...healthWords(o.health.score),
-    metrics: o.health.metrics.map((m) => ({ label: m.label, value: m.value, detail: m.detail })),
-  };
+  const all: HealthMetric[] = o.health.metrics.map((m) => ({ id: m.id, label: m.label, value: m.value, detail: m.detail, description: m.description }));
+  const chosen = all.filter((m) => enabled.includes(m.id));
+  const known = chosen.map((m) => m.value).filter((v): v is number => v !== null);
+  const score = known.length > 0 ? Math.round(known.reduce((a, b) => a + b, 0) / known.length) : null;
+  const words =
+    chosen.length === 0 ? { title: "No measures chosen", text: "Pick what to track with the ⋯ menu." } : healthWords(score);
+  return { score, ...words, metrics: chosen, all };
 }
 
 /** Badges for the sidebar links, keyed by route path. */

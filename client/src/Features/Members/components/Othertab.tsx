@@ -1,3 +1,4 @@
+// client/src/Features/Members/components/Othertab.tsx
 import { Eye } from "lucide-react";
 import DataTable, { type Column } from "./DataTable";
 import { Dash, MemberCell } from "./ui";
@@ -11,24 +12,13 @@ interface Props {
   onOpen: (member: Member) => void;
 }
 
-const ratio = (m: Member): number => (m.donationsReceived > 0 ? m.donations / m.donationsReceived : m.donations);
-
-/** Donations, trophies and the leader's notes. */
+/** Donations (everything saved since the clan was connected), trophies and the leader's notes. */
 export default function OtherTab({ rows, notes, onOpen }: Props) {
   const columns: Column<Member>[] = [
     { id: "member", header: "Member", firstSort: "asc", sortValue: (m) => m.name.toLowerCase(), cell: (m) => <MemberCell member={m} /> },
-    { id: "given", header: "Donated", align: "right", sortValue: (m) => m.donations, cell: (m) => <span className="font-semibold text-white">{formatNumber(m.donations)}</span> },
-    { id: "received", header: "Received", align: "right", sortValue: (m) => m.donationsReceived, cell: (m) => <span className="text-muted2">{formatNumber(m.donationsReceived)}</span> },
-    {
-      id: "ratio",
-      header: "Ratio",
-      align: "right",
-      sortValue: ratio,
-      cell: (m) => {
-        const v = ratio(m);
-        return <span className={`font-semibold ${v >= 1 ? "text-green-400" : v >= 0.5 ? "text-muted2" : "text-amber-400"}`}>{v.toFixed(2)}</span>;
-      },
-    },
+    { id: "given", header: "Donated (total)", align: "right", sortValue: (m) => m.donations.totalDonated, cell: (m) => <span className="font-semibold text-white">{formatNumber(m.donations.totalDonated)}</span> },
+    { id: "received", header: "Received (total)", align: "right", sortValue: (m) => m.donations.totalReceived, cell: (m) => <span className="text-muted2">{formatNumber(m.donations.totalReceived)}</span> },
+    { id: "season", header: "This season", align: "right", sortValue: (m) => m.donations.seasonDonated, cell: (m) => <span className="text-white">{formatNumber(m.donations.seasonDonated)}</span> },
     { id: "trophies", header: "Trophies", align: "right", sortValue: (m) => m.trophies, cell: (m) => <span className="text-white">{formatNumber(m.trophies)}</span> },
     { id: "rank", header: "Clan rank", align: "right", firstSort: "asc", sortValue: (m) => m.clanRank ?? 999, cell: (m) => (m.clanRank ? <span className="text-muted2">#{m.clanRank}</span> : <Dash />) },
     {

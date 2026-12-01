@@ -1,3 +1,4 @@
+// client/src/lib/persist.ts
 import { accountDataApi } from "./authApi";
 
 /**
@@ -8,12 +9,11 @@ import { accountDataApi } from "./authApi";
  *   - persistLocal() updates the copy and saves to the server a moment later.
  * Nothing is written to localStorage any more.
  *
- * Keep SYNCED_KEYS in sync with Features/Settings/dataStorage.ts (DATA_ITEMS) and the server's
- * types/accountKeys.ts. (The connected clan is not here: it comes from the account itself.)
+ * Keep SYNCED_KEYS in sync with the server's types/accountKeys.ts.
+ * (The connected clan is not here: it comes from the account itself.)
  */
 export const SYNCED_KEYS = [
   "clan-settings-v1",
-  "clanwar-source-v1",
   "clanwar-rules-v1",
   "members-notes-v1",
   "role-criteria-v1",
@@ -110,7 +110,7 @@ if (typeof window !== "undefined") {
  * data an older version of the app left in this browser's localStorage is moved into the account
  * (only for keys the account doesn't have yet), then removed from the browser.
  */
-const LEGACY_LOCAL_KEYS: readonly string[] = [...SYNCED_KEYS, "clash-clan-tag-v1"];
+const LEGACY_LOCAL_KEYS: readonly string[] = [...SYNCED_KEYS, "clash-clan-tag-v1", "clanwar-source-v1"];
 
 async function migrateLegacyLocalStorage(remote: Map<string, string>): Promise<void> {
   try {

@@ -1,71 +1,80 @@
+// client/src/Features/Members/types.ts
 /**
  * Where each piece of member data comes from:
- *  [API]    the official Clash of Clans API, read live (see server /api/clash/clans/:tag/members-report)
+ *  [API]    the official Clash of Clans API (see server /api/clash/clans/:tag/members-report)
+ *  [SAVED]  finished wars, CWL rounds and donations that the SERVER saved while the clan was connected.
+ *           The game only shows what is happening now, so this history builds up from the day the clan is connected.
  *  [LEADER] entered by a leader inside this app (notes, watch list, CWL bonus)
- * NOT available from the game, so not shown: join date, war history across past wars,
- * clan games points, lifetime capital gold. (They'd need the server to record data over time.)
+ * The Members page only shows FINISHED things: no war, CWL or raid weekend that is still running.
  */
 
 export type Role = "leader" | "coLeader" | "admin" | "member"; // "admin" = Elder
 export type TabId = "war" | "cwl" | "capital" | "other";
 
-export interface WarAttack {
-  stars: number;
-  destruction: number;
-  /** The enemy base number that was hit. */
-  defenderPosition: number | null;
-}
-
-/** The current / just-ended clan war. [API] */
+/** Clan wars that ended in the last 30 days. [SAVED] */
 export interface WarStats {
-  position: number;
+  /** Wars in that window the player was in. */
+  warsPlayed: number;
   attacksUsed: number;
   attacksAvailable: number;
+  missed: number;
   stars: number;
   threeStars: number;
+  avgStars: number | null;
   avgDestruction: number | null;
-  attacks: WarAttack[];
-  /** How many times the enemy attacked this player's base. */
-  timesAttacked: number;
-  /** The best result the enemy got against this player. */
-  bestAgainst: { stars: number; destruction: number } | null;
 }
 
-export interface CwlRound {
-  round: number;
-  /** Was in our lineup that round. */
-  played: boolean;
-  attacked: boolean;
-  stars: number | null;
-  destruction: number | null;
-  /** The round's war is over (so a missing attack is really missed). */
-  ended: boolean;
-}
-
-/** The current CWL season. [API] */
-export interface CwlStats {
-  /** Registered for this CWL. */
-  registered: boolean;
-  /** Rounds that have started. */
-  rounds: CwlRound[];
+export interface CwlSeasonStats {
+  season: string;
   roundsPlayed: number;
   attacksUsed: number;
-  /** Rounds in the lineup that ended without an attack. */
+  missed: number;
+  stars: number;
+  /** Was registered for that season's CWL. */
+  registered: boolean;
+}
+
+/** The last (up to 6) CWL seasons that are over. [SAVED] */
+export interface CwlStats {
+  /** Newest first. */
+  seasons: CwlSeasonStats[];
+  seasonsRegistered: number;
+  seasonsPlayed: number;
+  roundsPlayed: number;
+  attacksUsed: number;
   missedAttacks: number;
-  starsThisSeason: number;
+  stars: number;
+  avgStars: number | null;
   avgDestruction: number | null;
 }
 
-/** Capital raids over the weekends the server returned. [API] */
+export interface RaidWeekendStat {
+  startTime: string | null;
+  endTime: string | null;
+  attacksUsed: number;
+  attackLimit: number;
+  looted: number;
+}
+
+/** The last (up to 6) raid weekends that ended. [API] */
 export interface CapitalStats {
-  /** Latest weekend. null = not listed for it. */
-  raid: { attacksUsed: number; attackLimit: number; looted: number } | null;
+  /** Newest first; null = not listed in that weekend. */
+  weekends: (RaidWeekendStat | null)[];
   weekendsTracked: number;
   weekendsParticipated: number;
-  /** Gold looted over all those weekends. */
-  lootedTracked: number;
-  /** Unused raid attacks in the latest weekend — only once it has ended. */
-  missedLastWeekend: number | null;
+  attacksUsed: number;
+  attackLimit: number;
+  missedAttacks: number;
+  looted: number;
+}
+
+export interface DonationStats {
+  /** This season. */
+  seasonDonated: number;
+  seasonReceived: number;
+  /** Since tracking started. */
+  totalDonated: number;
+  totalReceived: number;
 }
 
 export interface Member {
@@ -75,45 +84,39 @@ export interface Member {
   townHallLevel: number;
   trophies: number;
   clanRank: number | null;
-  /** Donated this season. */
-  donations: number;
-  donationsReceived: number;
-  /** null = not in the current war. */
+  donations: DonationStats;
+  /** null = not in any war of the last 30 days. */
   war: WarStats | null;
   cwl: CwlStats;
   capital: CapitalStats;
 }
 
 export interface WarMeta {
-  /** "preparation" | "inWar" | "warEnded" */
-  state: string;
-  opponent: string | null;
-  teamSize: number;
-  attacksPerMember: number;
-  startTime: string | null;
-  endTime: string | null;
+  /** Finished wars in the window. */
+  warsCount: number;
+  /** Newest first. */
+  wars: { endTime: string; opponent: string | null }[];
 }
 
 export interface CwlMeta {
-  season: string | null;
-  state: string | null;
-  roundsStarted: number;
-  roundsTotal: number;
-  /** The newest round that has started. */
-  currentRound: { round: number; state: string | null; opponent: string | null } | null;
+  seasonsCount: number;
+  /** Newest first, e.g. "2026-10". */
+  seasons: string[];
 }
 
 export interface RaidMeta {
-  state: string | null;
-  endTime: string | null;
   weekendsTracked: number;
+  /** Newest first. */
+  weekends: { startTime: string | null; endTime: string | null }[];
 }
 
 export interface MembersData {
   members: Member[];
-  war: WarMeta | null;
-  cwl: CwlMeta | null;
-  raid: RaidMeta | null;
+  war: WarMeta;
+  cwl: CwlMeta;
+  raid: RaidMeta;
+  /** When the server started saving donations for this clan (totals cover the time since). */
+  donationsSince: string | null;
   /** Parts the server couldn't load: "war" (private war log), "cwl", "raid". */
   unavailable: string[];
 }

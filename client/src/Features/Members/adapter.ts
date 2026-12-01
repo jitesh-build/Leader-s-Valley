@@ -1,69 +1,77 @@
+// client/src/Features/Members/adapter.ts
 import type { ApiMembersReport } from "../../lib/clashApi";
-import type { CapitalStats, CwlRound, CwlStats, Member, MembersData, WarStats } from "./types";
+import type { CapitalStats, CwlSeasonStats, CwlStats, Member, MembersData, RaidWeekendStat, WarStats } from "./types";
 
 const sum = (xs: number[]): number => xs.reduce((a, b) => a + b, 0);
-const avg = (xs: number[]): number | null => (xs.length > 0 ? Math.round(sum(xs) / xs.length) : null);
+const avg = (xs: number[], digits = 0): number | null => {
+  if (xs.length === 0) return null;
+  const f = 10 ** digits;
+  return Math.round((sum(xs) / xs.length) * f) / f;
+};
 
-/** Backend response -> the `Member` rows the Members page draws. */
+/** Backend response -> the `Member` rows the Members page draws. Everything here is finished: nothing still running. */
 export function adaptMembers(api: ApiMembersReport): MembersData {
-  const warByTag = new Map((api.war?.members ?? []).map((m) => [m.tag, m]));
-  const registered = new Set(api.cwl?.registered ?? []);
-  const latestRaid = api.raids[0] ?? null;
-
   const members: Member[] = api.members.map((m) => {
-    // ---- the current war
-    const w = warByTag.get(m.tag);
+    // ---- clan wars that ended in the last 30 days
+    const inWars = api.wars
+      .map((w) => ({ w, entry: w.members.find((x) => x.tag === m.tag) }))
+      .filter((x): x is { w: (typeof api.wars)[number]; entry: NonNullable<typeof x.entry> } => x.entry !== undefined);
+    const warAttacks = inWars.flatMap((x) => x.entry.attacks);
+    const available = sum(inWars.map((x) => x.w.attacksPerMember));
     const war: WarStats | null =
-      api.war && w
-        ? {
-            position: w.mapPosition,
-            attacksUsed: w.attacks.length,
-            attacksAvailable: api.war.attacksPerMember,
-            stars: sum(w.attacks.map((a) => a.stars)),
-            threeStars: w.attacks.filter((a) => a.stars === 3).length,
-            avgDestruction: avg(w.attacks.map((a) => a.destructionPercentage)),
-            attacks: [...w.attacks]
-              .sort((a, b) => a.order - b.order)
-              .map((a) => ({ stars: a.stars, destruction: Math.round(a.destructionPercentage), defenderPosition: a.defenderPosition })),
-            timesAttacked: w.opponentAttacks,
-            bestAgainst: w.bestOpponentAttack ? { stars: w.bestOpponentAttack.stars, destruction: Math.round(w.bestOpponentAttack.destructionPercentage) } : null,
-          }
-        : null;
+      inWars.length === 0
+        ? null
+        : {
+            warsPlayed: inWars.length,
+            attacksUsed: warAttacks.length,
+            attacksAvailable: available,
+            missed: Math.max(0, available - warAttacks.length),
+            stars: sum(warAttacks.map((a) => a.stars)),
+            threeStars: warAttacks.filter((a) => a.stars === 3).length,
+            avgStars: avg(warAttacks.map((a) => a.stars), 2),
+            avgDestruction: avg(warAttacks.map((a) => a.destructionPercentage)),
+          };
 
-    // ---- this CWL season, round by round
-    const rounds: CwlRound[] = (api.cwl?.rounds ?? []).map((r) => {
-      const entry = r.members.find((x) => x.tag === m.tag);
-      const attack = entry?.attacks[0];
+    // ---- the last CWL seasons that are over
+    const seasons: CwlSeasonStats[] = api.cwlSeasons.map((s) => {
+      const played = s.rounds.map((r) => r.members.find((x) => x.tag === m.tag)).filter((e): e is NonNullable<typeof e> => e !== undefined);
+      const attacks = played.flatMap((e) => e.attacks);
       return {
-        round: r.round,
-        played: entry !== undefined,
-        attacked: attack !== undefined,
-        stars: attack ? attack.stars : null,
-        destruction: attack ? Math.round(attack.destructionPercentage) : null,
-        ended: r.state === "warEnded",
+        season: s.season,
+        roundsPlayed: played.length,
+        attacksUsed: attacks.length,
+        missed: Math.max(0, played.length - attacks.length),
+        stars: sum(attacks.map((a) => a.stars)),
+        registered: s.registered.includes(m.tag) || played.length > 0,
       };
     });
-    const played = rounds.filter((r) => r.played);
-    const attacked = played.filter((r) => r.attacked);
+    const allCwlAttacks = api.cwlSeasons.flatMap((s) => s.rounds.flatMap((r) => r.members.find((x) => x.tag === m.tag)?.attacks ?? []));
     const cwl: CwlStats = {
-      registered: registered.has(m.tag) || played.length > 0,
-      rounds,
-      roundsPlayed: played.length,
-      attacksUsed: attacked.length,
-      missedAttacks: played.filter((r) => r.ended && !r.attacked).length,
-      starsThisSeason: sum(attacked.map((r) => r.stars ?? 0)),
-      avgDestruction: avg(attacked.map((r) => r.destruction ?? 0)),
+      seasons,
+      seasonsRegistered: seasons.filter((s) => s.registered).length,
+      seasonsPlayed: seasons.filter((s) => s.roundsPlayed > 0).length,
+      roundsPlayed: sum(seasons.map((s) => s.roundsPlayed)),
+      attacksUsed: sum(seasons.map((s) => s.attacksUsed)),
+      missedAttacks: sum(seasons.map((s) => s.missed)),
+      stars: sum(seasons.map((s) => s.stars)),
+      avgStars: avg(allCwlAttacks.map((a) => a.stars), 2),
+      avgDestruction: avg(allCwlAttacks.map((a) => a.destructionPercentage)),
     };
 
-    // ---- capital raids
-    const entries = api.raids.map((r) => r.members.find((x) => x.tag === m.tag));
-    const latest = entries[0];
+    // ---- the last raid weekends that ended
+    const weekends: (RaidWeekendStat | null)[] = api.raids.map((r) => {
+      const e = r.members.find((x) => x.tag === m.tag);
+      return e ? { startTime: r.startTime, endTime: r.endTime, attacksUsed: e.attacks, attackLimit: e.attackLimit, looted: e.looted } : null;
+    });
+    const listed = weekends.filter((w): w is RaidWeekendStat => w !== null);
     const capital: CapitalStats = {
-      raid: latest ? { attacksUsed: latest.attacks, attackLimit: latest.attackLimit, looted: latest.looted } : null,
+      weekends,
       weekendsTracked: api.raids.length,
-      weekendsParticipated: entries.filter((e) => e !== undefined && e.attacks > 0).length,
-      lootedTracked: sum(entries.map((e) => e?.looted ?? 0)),
-      missedLastWeekend: latestRaid?.state === "ended" && latest ? Math.max(0, latest.attackLimit - latest.attacks) : null,
+      weekendsParticipated: listed.filter((w) => w.attacksUsed > 0).length,
+      attacksUsed: sum(listed.map((w) => w.attacksUsed)),
+      attackLimit: sum(listed.map((w) => w.attackLimit)),
+      missedAttacks: sum(listed.map((w) => Math.max(0, w.attackLimit - w.attacksUsed))),
+      looted: sum(listed.map((w) => w.looted)),
     };
 
     return {
@@ -73,35 +81,24 @@ export function adaptMembers(api: ApiMembersReport): MembersData {
       townHallLevel: m.townHallLevel ?? 1,
       trophies: m.trophies ?? 0,
       clanRank: m.clanRank,
-      donations: m.donations,
-      donationsReceived: m.donationsReceived,
+      donations: {
+        seasonDonated: m.donations,
+        seasonReceived: m.donationsReceived,
+        totalDonated: m.donationTotal.donated,
+        totalReceived: m.donationTotal.received,
+      },
       war,
       cwl,
       capital,
     };
   });
 
-  const started = api.cwl?.rounds ?? [];
-  const current = started[started.length - 1];
-
   return {
     members,
-    war: api.war && {
-      state: api.war.state,
-      opponent: api.war.opponent.name,
-      teamSize: api.war.teamSize,
-      attacksPerMember: api.war.attacksPerMember,
-      startTime: api.war.startTime,
-      endTime: api.war.endTime,
-    },
-    cwl: api.cwl && {
-      season: api.cwl.season,
-      state: api.cwl.state,
-      roundsStarted: started.length,
-      roundsTotal: api.cwl.roundsTotal,
-      currentRound: current ? { round: current.round, state: current.state, opponent: current.opponent?.name ?? null } : null,
-    },
-    raid: latestRaid && { state: latestRaid.state, endTime: latestRaid.endTime, weekendsTracked: api.raids.length },
+    war: { warsCount: api.wars.length, wars: api.wars.map((w) => ({ endTime: w.endTime, opponent: w.opponent.name })) },
+    cwl: { seasonsCount: api.cwlSeasons.length, seasons: api.cwlSeasons.map((s) => s.season) },
+    raid: { weekendsTracked: api.raids.length, weekends: api.raids.map((r) => ({ startTime: r.startTime, endTime: r.endTime })) },
+    donationsSince: api.tracking.donationsSince,
     unavailable: api.unavailable,
   };
 }

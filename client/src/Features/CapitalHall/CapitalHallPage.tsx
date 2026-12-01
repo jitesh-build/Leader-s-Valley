@@ -1,3 +1,4 @@
+// client/src/Features/CapitalHall/CapitalHallPage.tsx
 import { useMemo } from "react";
 import { Coins, Landmark, RefreshCw, ShieldCheck, Trophy } from "lucide-react";
 import { useClanData } from "../../lib/ClanDataProvider";
@@ -152,7 +153,7 @@ export default function CapitalHallPage() {
     );
   }
 
-  const { capital, weekend, history, raiders, noActivity, weekendsTracked } = data;
+  const { capital, weekend, history, raiders, weekends, noActivity } = data;
   const levels = capital.districts.reduce((s, d) => s + d.level, 0);
   const maxLevels = capital.districts.reduce((s, d) => s + d.maxLevel, 0);
   const pct = maxLevels > 0 ? Math.round((levels / maxLevels) * 100) : 0;
@@ -203,7 +204,7 @@ export default function CapitalHallPage() {
             history={history}
             current={weekend ? { totalLoot: weekend.capitalTotalLoot, medals: weekend.offensiveReward + weekend.defensiveReward, live: weekend.state === "ongoing" } : null}
           />
-          <RaidersPanel raiders={raiders} noActivity={noActivity} weekend={weekend} weekendsTracked={weekendsTracked} />
+          <RaidersPanel raiders={raiders} noActivity={noActivity} weekend={weekend} weekends={weekends} />
         </div>
       </div>
     </div>

@@ -1,10 +1,10 @@
+// client/src/Features/Settings/settingsStore.ts
 import { useSyncExternalStore } from "react";
 import { onAccountDataLoaded, persistLocal, readPersisted } from "../../lib/persist";
-import { initials } from "../ClanWars/format";
 
 /** Where a message is used. Warnings go to rule breakers, reminders to people who still have something to do. */
 export type MessageKind = "war" | "cwl" | "capital" | "other";
-export type MessageTemplates = Record<MessageKind, string>;
+export type MessageType = "warning" | "reminder";
 
 export const MESSAGE_KINDS: { id: MessageKind; label: string }[] = [
   { id: "war", label: "Clan War" },
@@ -13,69 +13,111 @@ export const MESSAGE_KINDS: { id: MessageKind; label: string }[] = [
   { id: "other", label: "Other" },
 ];
 
+/**
+ * A saved message the leader copies into clan chat.
+ * Tokens: {clan} = the clan's name, {players} = the players it applies to (filled in when copying from the page).
+ * `ruleId` says which rule / situation the message is for (see messageRules.ts) and so who {players} are.
+ */
+export interface MessagePreset {
+  id: string;
+  type: MessageType;
+  kind: MessageKind;
+  name: string;
+  text: string;
+  ruleId: string;
+}
+
+/** Every measure the clan health card can use (the server sends a value for each). */
+export const HEALTH_MEASURE_IDS = ["donations", "fairDonors", "raids", "raidParticipation", "war", "warRecord", "cwl", "roster", "townHalls", "leadership"] as const;
+/** Measures counted until the leader chooses others. */
+export const DEFAULT_HEALTH_MEASURES: string[] = ["donations", "raids", "war"];
+
 export interface ClanSettings {
   clanName: string;
   clanTag: string;
   clanLevel: number;
-  /** How the app addresses the signed-in leader ("Welcome back, …"). */
-  leaderName: string;
-  /** Badge letters. Empty = made from the clan name. */
-  badgeInitials: string;
   description: string;
-  /** Warning messages the leader copies into clan chat. Token: {clan}. */
-  warningTemplates: MessageTemplates;
-  /** Reminder messages the leader copies into clan chat. Tokens: {clan}, and {players} for the capital one. */
-  reminderTemplates: MessageTemplates;
+  /** Ids of the clan health measures the leader wants counted. */
+  healthMeasures: string[];
+  messagePresets: MessagePreset[];
 }
 
 export const SETTINGS_KEY = "clan-settings-v1";
+
+const DEFAULT_PRESET_DATA: { type: MessageType; kind: MessageKind; ruleId: string; text: string }[] = [
+  { type: "warning", kind: "war", ruleId: "any", text: "{clan} war warning: {players} broke the war rules. Please follow the rules next war. Repeat breaks can cost you your spot." },
+  { type: "warning", kind: "cwl", ruleId: "missed-attack", text: "{clan} CWL warning: stick to your assigned base and attack on time. Missed or off-plan attacks cost the whole clan. Repeat offenders will be benched." },
+  { type: "warning", kind: "capital", ruleId: "any", text: "{clan} Capital warning: {players} left raid attacks unused. Use all your attacks every weekend. Repeat misses can lead to a demotion or kick." },
+  { type: "warning", kind: "other", ruleId: "manual", text: "{clan} warning: please follow the clan rules. Repeated rule breaks will lead to demotion or removal." },
+  { type: "reminder", kind: "war", ruleId: "attacks-left", text: "{clan} war reminder: {players} still have attacks left. Please attack before the war ends!" },
+  { type: "reminder", kind: "cwl", ruleId: "attacks-left", text: "{clan} CWL reminder: today's attacks are open. Use them before the day ends and stick to your assigned base!" },
+  { type: "reminder", kind: "capital", ruleId: "attacks-left", text: "Raid weekend reminder — still have attacks left: {players}. Please use them before it ends!" },
+  { type: "reminder", kind: "other", ruleId: "manual", text: "{clan} reminder: please check the clan rules and announcements." },
+];
+
+export const defaultPresetId = (type: MessageType, kind: MessageKind): string => `default-${type}-${kind}`;
+export const isDefaultPreset = (p: Pick<MessagePreset, "id">): boolean => p.id.startsWith("default-");
+
+export const DEFAULT_PRESETS: MessagePreset[] = DEFAULT_PRESET_DATA.map((d) => ({
+  id: defaultPresetId(d.type, d.kind),
+  type: d.type,
+  kind: d.kind,
+  name: "Default",
+  text: d.text,
+  ruleId: d.ruleId,
+}));
 
 export const DEFAULT_SETTINGS: ClanSettings = {
   clanName: "Dark Exiles",
   clanTag: "#2L8Y9J",
   clanLevel: 18,
-  leaderName: "Warchief",
-  badgeInitials: "DX",
   description: "",
-  warningTemplates: {
-    war: "{clan} war warning: attack the target you were given and use both attacks. Rule breakers, this is your warning. Repeat breaks can cost you your spot in future wars.",
-    cwl: "{clan} CWL warning: stick to your assigned base and attack on time. Missed or off-plan attacks cost the whole clan. Repeat offenders will be benched.",
-    capital: "{clan} Capital warning: use all your raid attacks every weekend. Unused attacks cost the clan loot. Repeat misses can lead to a demotion or kick.",
-    other: "{clan} warning: please follow the clan rules. Repeated rule breaks will lead to demotion or removal.",
-  },
-  reminderTemplates: {
-    war: "{clan} war reminder: please use your attacks before the war ends!",
-    cwl: "{clan} CWL reminder: today's attacks are open. Use them before the day ends and stick to your assigned base!",
-    capital: "Raid weekend reminder — still have attacks left: {players}. Please use them before it ends!",
-    other: "{clan} reminder: please check the clan rules and announcements.",
-  },
+  healthMeasures: DEFAULT_HEALTH_MEASURES,
+  messagePresets: DEFAULT_PRESETS,
 };
 
-/** Takes the saved text for each message kind and falls back to the default for anything missing. */
-function mergeTemplates(defaults: MessageTemplates, saved: unknown, legacyCapital?: unknown): MessageTemplates {
-  const out: MessageTemplates = { ...defaults };
-  if (typeof legacyCapital === "string" && legacyCapital.trim()) out.capital = legacyCapital;
-  if (saved && typeof saved === "object") {
-    for (const { id } of MESSAGE_KINDS) {
-      const v = (saved as Record<string, unknown>)[id];
-      if (typeof v === "string") out[id] = v;
-    }
-  }
-  return out;
+const KINDS = new Set<string>(MESSAGE_KINDS.map((k) => k.id));
+
+/**
+ * Saved presets + the built-in default for each (type, place). Also carries over messages saved by earlier
+ * versions (one text per place, or the single raid reminder).
+ */
+function mergePresets(saved: unknown, oldTexts: { warning?: unknown; reminder?: unknown; raidReminder?: unknown }): MessagePreset[] {
+  const fromSaved: MessagePreset[] = Array.isArray(saved)
+    ? saved.filter((p): p is MessagePreset => {
+        const x = p as Partial<MessagePreset> | null;
+        return !!x && typeof x.id === "string" && typeof x.name === "string" && typeof x.text === "string" && typeof x.ruleId === "string" && (x.type === "warning" || x.type === "reminder") && typeof x.kind === "string" && KINDS.has(x.kind);
+      })
+    : [];
+
+  const oldText = (type: MessageType, kind: MessageKind): string | null => {
+    const group = type === "warning" ? oldTexts.warning : oldTexts.reminder;
+    const v = group && typeof group === "object" ? (group as Record<string, unknown>)[kind] : undefined;
+    if (typeof v === "string" && v.trim()) return v;
+    return type === "reminder" && kind === "capital" && typeof oldTexts.raidReminder === "string" && oldTexts.raidReminder.trim() ? oldTexts.raidReminder : null;
+  };
+
+  const defaults = DEFAULT_PRESETS.map((d) => fromSaved.find((p) => p.id === d.id) ?? { ...d, text: oldText(d.type, d.kind) ?? d.text });
+  return [...defaults, ...fromSaved.filter((p) => !isDefaultPreset(p))];
 }
 
 function load(): ClanSettings {
   try {
     const raw = readPersisted(SETTINGS_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : {};
-    const saved = parsed && typeof parsed === "object" ? (parsed as Partial<ClanSettings> & { raidReminderTemplate?: unknown }) : {};
-    // raidReminderTemplate is the old single reminder message: it becomes the capital reminder
-    const { raidReminderTemplate: legacyRaid, ...rest } = saved;
+    const saved = parsed && typeof parsed === "object" ? (parsed as Partial<ClanSettings> & Record<string, unknown>) : {};
+    const measures = Array.isArray(saved.healthMeasures) ? saved.healthMeasures.filter((m): m is string => typeof m === "string") : DEFAULT_HEALTH_MEASURES;
     return {
-      ...DEFAULT_SETTINGS,
-      ...rest,
-      warningTemplates: mergeTemplates(DEFAULT_SETTINGS.warningTemplates, rest.warningTemplates),
-      reminderTemplates: mergeTemplates(DEFAULT_SETTINGS.reminderTemplates, rest.reminderTemplates, legacyRaid),
+      clanName: typeof saved.clanName === "string" ? saved.clanName : DEFAULT_SETTINGS.clanName,
+      clanTag: typeof saved.clanTag === "string" ? saved.clanTag : DEFAULT_SETTINGS.clanTag,
+      clanLevel: typeof saved.clanLevel === "number" ? saved.clanLevel : DEFAULT_SETTINGS.clanLevel,
+      description: typeof saved.description === "string" ? saved.description : "",
+      healthMeasures: measures,
+      messagePresets: mergePresets(saved.messagePresets, {
+        warning: saved.warningTemplates,
+        reminder: saved.reminderTemplates,
+        raidReminder: saved.raidReminderTemplate,
+      }),
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -103,18 +145,6 @@ onAccountDataLoaded(() => {
   emit();
 });
 
-/** On a brand-new account, shows the username as the display name until the person picks another in Settings. */
-export function seedLeaderName(username: string): void {
-  let saved = false;
-  try {
-    const parsed: unknown = JSON.parse(readPersisted(SETTINGS_KEY) ?? "{}");
-    saved = !!parsed && typeof parsed === "object" && typeof (parsed as { leaderName?: unknown }).leaderName === "string";
-  } catch {
-    saved = false;
-  }
-  if (!saved && username) updateSettings({ leaderName: username });
-}
-
 export function updateSettings(patch: Partial<ClanSettings>): void {
   current = { ...current, ...patch };
   persistLocal(SETTINGS_KEY, JSON.stringify(current));
@@ -124,12 +154,6 @@ export function updateSettings(patch: Partial<ClanSettings>): void {
 export function useSettings(): [ClanSettings, typeof updateSettings] {
   const settings = useSyncExternalStore(subscribe, () => current, () => DEFAULT_SETTINGS);
   return [settings, updateSettings];
-}
-
-/** Letters shown on the clan badge. */
-export function badgeInitials(s: Pick<ClanSettings, "badgeInitials" | "clanName">): string {
-  const custom = s.badgeInitials.trim().toUpperCase().slice(0, 3);
-  return custom || initials(s.clanName);
 }
 
 /** Replaces {tokens} in a template; unknown tokens are left as they are. */

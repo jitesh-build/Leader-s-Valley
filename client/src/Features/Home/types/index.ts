@@ -1,3 +1,4 @@
+// client/src/Features/Home/types/index.ts
 import type { LucideIcon } from "lucide-react";
 
 export type Tone = "gold" | "red" | "purple" | "blue";
@@ -31,7 +32,11 @@ export interface Stat {
 }
 
 export interface HealthMetric {
+  /** Which measure this is (matches the server's id). */
+  id: string;
   label: string;
+  /** What the measure checks. */
+  description?: string;
   /** 0-100, or null when the game gives no data for it right now. */
   value: number | null;
   /** Explains the number, shown as a tooltip. */

@@ -1,4 +1,3 @@
-// server/src/routes/auth.ts
 import { Router } from "express";
 import type { Response } from "express";
 import type { Types } from "mongoose";

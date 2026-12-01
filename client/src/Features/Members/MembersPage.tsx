@@ -1,18 +1,13 @@
+// client/src/Features/Members/MembersPage.tsx
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Eye, Landmark, Layers, RefreshCw, Search, ShieldAlert, ShieldCheck, Swords, type LucideIcon } from "lucide-react";
 import { useClanData } from "../../lib/ClanDataProvider";
 import ClanTagForm from "../ClanWars/components/ClanTagForm";
-import { useLiveWar } from "../ClanWars/hooks/useLiveWar";
-import { useNow } from "../ClanWars/hooks/useNow";
-import { useRules } from "../ClanWars/hooks/useRules";
-import { evaluateRules } from "../ClanWars/rules/engine";
-import type { Violation } from "../ClanWars/rules/types";
-import { formatRemaining } from "../Home/data/buildHome";
 import StatCard from "../Home/components/Statcard";
 import { ROLE_META, ROLE_ORDER } from "../Roles/components/ui";
 import CapitalTab from "./components/CapitalTab";
-import ClanWarTab, { type LiveWar } from "./components/ClanwarTab";
+import ClanWarTab from "./components/ClanwarTab";
 import CwlTab from "./components/Cwltab";
 import MemberDetail from "./components/MemberDetail";
 import OtherTab from "./components/Othertab";
@@ -29,8 +24,6 @@ const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
 ];
 
 const parseTab = (v: string | null): TabId => (TABS.some((t) => t.id === v) ? (v as TabId) : "war");
-
-const WAR_LABEL: Record<string, string> = { preparation: "Preparation day", inWar: "Battle day", warEnded: "War ended" };
 
 function Skeleton() {
   const bar = "animate-pulse rounded-xl bg-white/5";
@@ -59,45 +52,18 @@ export default function MembersPage() {
   const [flaggedOnly, setFlaggedOnly] = useState(false);
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
 
-  // Live rule check of the current war — the same rules and engine as the Clan War page.
-  const liveWar = useLiveWar({ clanTag, source: "war" });
-  const { rules } = useRules();
-  const now = useNow(30_000);
-
-  const violationsByTag = useMemo(() => {
-    const map = new Map<string, Violation[]>();
-    if (!liveWar.war) return map;
-    for (const v of evaluateRules(liveWar.war, rules, { now })) {
-      const list = map.get(v.memberTag);
-      if (list) list.push(v);
-      else map.set(v.memberTag, [v]);
-    }
-    return map;
-  }, [liveWar.war, rules, now]);
-
-  const liveByTag = useMemo(() => {
-    const map = new Map<string, LiveWar>();
-    for (const [tag, list] of violationsByTag) {
-      const broken = list.filter((v) => v.status === "violated").length;
-      map.set(tag, { broken, atRisk: list.length - broken });
-    }
-    return map;
-  }, [violationsByTag]);
-
   const members = data?.members ?? [];
   const watchCount = members.filter((m) => notes[m.tag]?.watch).length;
   const bonusCount = members.filter((m) => notes[m.tag]?.bonus).length;
-  const warEnded = data?.war?.state === "warEnded";
-  const raidEnded = data?.raid?.state === "ended";
 
   function isFlagged(m: Member): boolean {
     switch (tab) {
       case "war":
-        return liveByTag.has(m.tag);
+        return (m.war?.missed ?? 0) > 0;
       case "cwl":
         return m.cwl.missedAttacks > 0;
       case "capital":
-        return (m.capital.missedLastWeekend ?? 0) > 0;
+        return m.capital.missedAttacks > 0;
       case "other":
         return Boolean(notes[m.tag]?.watch);
     }
@@ -107,18 +73,12 @@ export default function MembersPage() {
     const q = query.trim().toLowerCase();
     return members.filter((m) => (role === "all" || m.role === role) && (!q || m.name.toLowerCase().includes(q) || m.tag.toLowerCase().includes(q)) && (!flaggedOnly || isFlagged(m)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [members, query, role, flaggedOnly, tab, liveByTag, notes]);
+  }, [members, query, role, flaggedOnly, tab, notes]);
 
   const summary = useMemo(
     () =>
-      buildSummary(tab, members, {
-        data,
-        watchCount,
-        bonusCount,
-        liveBroken: [...liveByTag.values()].filter((l) => l.broken > 0).length,
-        liveAtRisk: [...liveByTag.values()].filter((l) => l.broken === 0 && l.atRisk > 0).length,
-      }),
-    [tab, members, data, watchCount, bonusCount, liveByTag]
+      buildSummary(tab, members, { data, watchCount, bonusCount }),
+    [tab, members, data, watchCount, bonusCount]
   );
 
   const updated = updatedAt?.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -167,7 +127,7 @@ export default function MembersPage() {
         ) : (
           <div role="alert" className="mt-9 rounded-xl border border-red-900/60 bg-red-950/30 px-6 py-8 text-sm text-red-200">
             <p>{error?.message ?? "Couldn't load the members."}</p>
-            {error?.status === 404 && <p className="mt-1 text-red-200/70">Check the clan tag in Settings → Clan profile.</p>}
+            {error?.status === 404 && <p className="mt-1 text-red-200/70">Check your clan in Settings → Clan profile.</p>}
             <button type="button" onClick={refresh} className="mt-4 rounded-lg border border-red-800/70 px-3 py-1.5 text-xs font-bold text-red-100 hover:bg-red-900/40">
               Try again
             </button>
@@ -177,29 +137,31 @@ export default function MembersPage() {
     );
   }
 
-  // ---- the line under the tabs: what the table is showing right now
+  // ---- the line under the tabs: what the table is covering
+  const day = (iso: string | null): string => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "?");
   let status: string;
   if (tab === "war") {
-    if (data.war) {
-      const end = data.war.endTime ? Date.parse(data.war.endTime) : NaN;
-      const start = data.war.startTime ? Date.parse(data.war.startTime) : NaN;
-      const timer =
-        data.war.state === "inWar" && !Number.isNaN(end) ? ` · ${formatRemaining(end - now.getTime())} left` : data.war.state === "preparation" && !Number.isNaN(start) ? ` · starts in ${formatRemaining(start - now.getTime())}` : "";
-      status = `${WAR_LABEL[data.war.state] ?? data.war.state} vs ${data.war.opponent ?? "the opponent"}${timer}`;
-    } else {
-      status = data.unavailable.includes("war") ? "War data is unavailable — the clan's war log is private." : "No war in progress. The table fills in when a war starts. If you're in CWL, open the CWL tab.";
-    }
+    status = data.unavailable.includes("war")
+      ? "War data is unavailable — the clan's war log is private, so wars can't be saved."
+      : data.war.warsCount > 0
+        ? `${data.war.warsCount} war${data.war.warsCount === 1 ? "" : "s"} that ended in the last 30 days. The war happening now isn't included.`
+        : "No finished wars saved yet. The game doesn't keep war history, so wars are saved as they end and this fills in over time.";
   } else if (tab === "cwl") {
-    status = data.cwl
-      ? `Season ${data.cwl.season ?? "?"} · ${data.cwl.roundsStarted} of ${data.cwl.roundsTotal} rounds started${data.cwl.currentRound?.opponent ? ` · round ${data.cwl.currentRound.round} vs ${data.cwl.currentRound.opponent}` : ""}`
-      : "The clan isn't in a Clan War League right now.";
+    status =
+      data.cwl.seasonsCount > 0
+        ? `Last ${data.cwl.seasonsCount} finished CWL season${data.cwl.seasonsCount === 1 ? "" : "s"} (${data.cwl.seasons.join(", ")}). The CWL happening now isn't included.`
+        : "No finished CWL seasons saved yet. Rounds are saved while a CWL is played, so this fills in after your next CWL ends.";
   } else if (tab === "capital") {
-    status = data.raid ? `Raid weekend ${raidEnded ? "ended" : "live"} · totals cover the last ${data.raid.weekendsTracked} weekends` : "No raid weekends yet.";
+    const newest = data.raid.weekends[0];
+    const oldest = data.raid.weekends[data.raid.weekends.length - 1];
+    status = data.raid.weekendsTracked > 0 ? `Last ${data.raid.weekendsTracked} raid weekends that ended (${day(oldest?.startTime ?? null)} – ${day(newest?.endTime ?? null)}). The weekend happening now isn't included.` : "No finished raid weekends yet.";
   } else {
-    status = "Donations and trophies are for the current season. Notes and the watch list are saved in this browser.";
+    status = data.donationsSince
+      ? `Donation totals cover everything saved since ${new Date(data.donationsSince).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}, when this site started tracking the clan. The game itself only shows the current season. Notes and the watch list are saved to your account.`
+      : "Donation totals start building from the day the clan is connected. Notes and the watch list are saved to your account.";
   }
 
-  const flagLabel = tab === "war" ? "Rule breakers only" : tab === "other" ? "Watch list only" : "Missed attacks only";
+  const flagLabel = tab === "other" ? "Watch list only" : "Missed attacks only";
 
   return (
     <div className="px-12 pb-10 pt-10">
@@ -278,9 +240,9 @@ export default function MembersPage() {
 
       <p className="mb-3 mt-5 text-xs text-muted2">{status}</p>
 
-      {tab === "war" && <ClanWarTab rows={rows} liveByTag={liveByTag} warEnded={warEnded} onOpen={(m) => setSelectedTag(m.tag)} />}
-      {tab === "cwl" && <CwlTab rows={rows} roundsTotal={data.cwl?.roundsTotal ?? 7} isBonus={(tag) => Boolean(notes[tag]?.bonus)} onOpen={(m) => setSelectedTag(m.tag)} />}
-      {tab === "capital" && <CapitalTab rows={rows} weekendEnded={raidEnded} weekendsTracked={data.raid?.weekendsTracked ?? 0} onOpen={(m) => setSelectedTag(m.tag)} />}
+      {tab === "war" && <ClanWarTab rows={rows} onOpen={(m) => setSelectedTag(m.tag)} />}
+      {tab === "cwl" && <CwlTab rows={rows} isBonus={(tag) => Boolean(notes[tag]?.bonus)} onOpen={(m) => setSelectedTag(m.tag)} />}
+      {tab === "capital" && <CapitalTab rows={rows} weekendsTracked={data.raid.weekendsTracked} onOpen={(m) => setSelectedTag(m.tag)} />}
       {tab === "other" && <OtherTab rows={rows} notes={notes} onOpen={(m) => setSelectedTag(m.tag)} />}
 
       {selected && (
@@ -288,7 +250,6 @@ export default function MembersPage() {
           key={selected.tag}
           member={selected}
           data={data}
-          violations={violationsByTag.get(selected.tag) ?? []}
           note={notes[selected.tag]}
           onNote={setNote}
           onToggleWatch={toggleWatch}

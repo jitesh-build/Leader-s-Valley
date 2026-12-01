@@ -1,7 +1,8 @@
+// client/src/Features/Members/components/ui.tsx
 import type { ComponentProps } from "react";
 import { Star } from "lucide-react";
 import { RoleChip, TownHall } from "../../Roles/components/ui";
-import type { CwlRound, Member } from "../types";
+import type { CwlSeasonStats, Member, RaidWeekendStat } from "../types";
 
 export function MemberCell({ member }: { member: Member }) {
   return (
@@ -49,31 +50,52 @@ export function StarsInline({ count, max = 3, size = 11 }: { count: number; max?
   );
 }
 
+const CELL = "flex h-6 min-w-6 items-center justify-center rounded px-1 text-[11px] font-bold";
 const STAR_CELL = ["bg-red-500/20 text-red-300", "bg-amber-500/20 text-amber-300", "bg-gold/20 text-gold", "bg-green-500/20 text-green-300"] as const;
 
-/** One CWL round as a small square: stars earned, missed, waiting, or not played. `round` undefined = the round hasn't started. */
-export function RoundCell({ round, index }: { round: CwlRound | undefined; index: number }) {
-  const base = "flex h-6 w-6 items-center justify-center rounded text-[11px] font-bold";
-  const title = (text: string) => `Round ${index + 1}: ${text}`;
-  if (!round) return <span title={title("not started")} className={`${base} bg-white/[0.03] text-white/20`}>·</span>;
-  if (!round.played) return <span title={title("not in the lineup")} className={`${base} bg-white/5 text-muted`}>–</span>;
-  if (round.attacked) {
-    const s = Math.min(3, Math.max(0, round.stars ?? 0));
-    return <span title={title(`${s} star${s === 1 ? "" : "s"}, ${round.destruction ?? 0}%`)} className={`${base} ${STAR_CELL[s]}`}>{s}</span>;
-  }
-  return round.ended ? (
-    <span title={title("attack missed")} className={`${base} bg-red-500/15 text-red-400 ring-1 ring-red-500/40`}>✕</span>
-  ) : (
-    <span title={title("attack still to come")} className={`${base} animate-pulse bg-amber-500/15 text-amber-300`}>…</span>
+/** One finished CWL season as a small square: its stars, "–" if benched, red if attacks were missed, "·" if not registered. */
+export function SeasonCell({ s }: { s: CwlSeasonStats }) {
+  if (!s.registered) return <span title={`${s.season}: not registered`} className={`${CELL} bg-white/[0.03] text-white/20`}>·</span>;
+  if (s.roundsPlayed === 0) return <span title={`${s.season}: on the bench`} className={`${CELL} bg-white/5 text-muted`}>–</span>;
+  const title = `${s.season}: ${s.stars} stars, ${s.attacksUsed}/${s.roundsPlayed} attacks${s.missed > 0 ? `, ${s.missed} missed` : ""}`;
+  return (
+    <span title={title} className={`${CELL} ${s.missed > 0 ? "bg-red-500/15 text-red-400 ring-1 ring-red-500/40" : STAR_CELL[2]}`}>
+      {s.stars}
+    </span>
   );
 }
 
-/** The 7 rounds in a row. */
-export function RoundStrip({ rounds, total }: { rounds: CwlRound[]; total: number }) {
+/** The finished CWL seasons in a row, newest first. */
+export function SeasonStrip({ seasons }: { seasons: CwlSeasonStats[] }) {
+  if (seasons.length === 0) return <Dash />;
   return (
-    <div className="flex gap-1" role="img" aria-label="CWL rounds">
-      {Array.from({ length: total }, (_, i) => (
-        <RoundCell key={i} round={rounds.find((r) => r.round === i + 1)} index={i} />
+    <div className="flex gap-1" role="img" aria-label="CWL seasons, newest first">
+      {seasons.map((s) => (
+        <SeasonCell key={s.season} s={s} />
+      ))}
+    </div>
+  );
+}
+
+/** One raid weekend as a small square: attacks used out of the limit. */
+export function WeekendCell({ w, label }: { w: RaidWeekendStat | null; label: string }) {
+  if (!w) return <span title={`${label}: not listed`} className={`${CELL} bg-white/5 text-muted`}>–</span>;
+  const missed = Math.max(0, w.attackLimit - w.attacksUsed);
+  const tone = w.attacksUsed === 0 ? "bg-red-500/15 text-red-400 ring-1 ring-red-500/40" : missed > 0 ? "bg-amber-500/20 text-amber-300" : "bg-green-500/20 text-green-300";
+  return (
+    <span title={`${label}: ${w.attacksUsed}/${w.attackLimit} attacks, ${w.looted.toLocaleString("en-US")} gold`} className={`${CELL} ${tone}`}>
+      {w.attacksUsed}
+    </span>
+  );
+}
+
+/** The finished raid weekends in a row, newest first. */
+export function WeekendStrip({ weekends }: { weekends: (RaidWeekendStat | null)[] }) {
+  if (weekends.length === 0) return <Dash />;
+  return (
+    <div className="flex gap-1" role="img" aria-label="Raid weekends, newest first">
+      {weekends.map((w, i) => (
+        <WeekendCell key={i} w={w} label={w?.endTime ? new Date(w.endTime).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : `Weekend ${i + 1}`} />
       ))}
     </div>
   );

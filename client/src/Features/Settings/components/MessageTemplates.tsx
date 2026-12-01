@@ -1,73 +1,239 @@
+// client/src/Features/Settings/components/MessageTemplates.tsx
 import { useRef, useState } from "react";
-import { Copy, Info } from "lucide-react";
+import { Copy, Info, Plus, Trash2 } from "lucide-react";
 import { copyToClipboard } from "../../../lib/clipboard";
+import { useRules } from "../../ClanWars/hooks/useRules";
 import { useLayoutContext } from "../../Layout/useLayoutContext";
-import { MESSAGE_KINDS, fillTemplate, type MessageKind, type MessageTemplates as Templates } from "../settingsStore";
+import { PLAYERS_SUPPORTED, SAMPLE_PLAYERS, ruleOptions } from "../messageRules";
+import {
+  DEFAULT_PRESETS,
+  MESSAGE_KINDS,
+  defaultPresetId,
+  fillTemplate,
+  isDefaultPreset,
+  useSettings,
+  type MessageKind,
+  type MessagePreset,
+  type MessageType,
+} from "../settingsStore";
 import { Field, ghostButton, inputClass, primaryButton } from "./ui";
-
-export interface TemplateToken {
-  token: string;
-  hint: string;
-  /** Example shown in the preview. */
-  sample: string;
-}
-
-interface Props {
-  /** What is saved now. */
-  values: Templates;
-  defaults: Templates;
-  clanName: string;
-  /** Hint shown inside the empty text box, per tab. */
-  placeholders: Record<MessageKind, string>;
-  /** Tokens that can be inserted, per tab (every tab can use {clan}). */
-  tokens: Record<MessageKind, TemplateToken[]>;
-  /** What the "Copy" button says it did. */
-  copiedToast: string;
-  onSave: (next: Templates) => void;
-}
 
 /** Clan chat messages are limited to about this many characters. */
 const CHAT_LIMIT = 256;
 
-/**
- * One tab per place a message is used (Clan War, CWL, Capital Hall, Other): edit the text, preview it,
- * copy it for clan chat. Used by both the Warnings and the Reminders sections of Settings.
- */
-export default function MessageTemplates({ values, defaults, clanName, placeholders, tokens, copiedToast, onSave }: Props) {
+const newId = (): string => `preset-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+interface EditorProps {
+  type: MessageType;
+  kind: MessageKind;
+  preset: MessagePreset;
+  clanName: string;
+  rules: { id: string; title: string }[];
+  /** Names already used by the other presets of this place. */
+  takenNames: string[];
+  onSave: (patch: Pick<MessagePreset, "name" | "text" | "ruleId">) => void;
+  onSaveAsNew: (draft: Pick<MessagePreset, "name" | "text" | "ruleId">) => void;
+  onDelete: () => void;
+}
+
+function PresetEditor({ type, kind, preset, clanName, rules, takenNames, onSave, onSaveAsNew, onDelete }: EditorProps) {
   const { showToast } = useLayoutContext();
-  const [drafts, setDrafts] = useState<Templates>(values);
-  const [active, setActive] = useState<MessageKind>("war");
+  const [name, setName] = useState(preset.name);
+  const [text, setText] = useState(preset.text);
+  const [ruleId, setRuleId] = useState(preset.ruleId);
   const areaRef = useRef<HTMLTextAreaElement>(null);
 
-  const draft = drafts[active];
-  const activeTokens = tokens[active];
-  const sampleVars: Record<string, string> = { clan: clanName };
-  for (const t of activeTokens) sampleVars[t.token.slice(1, -1)] = t.sample;
-  const preview = fillTemplate(draft, sampleVars);
-  const hasPlayersToken = draft.includes("{players}");
+  const isDefault = isDefaultPreset(preset);
+  const supported = PLAYERS_SUPPORTED[kind];
+  const options = ruleOptions(type, kind, rules);
+  // a war rule that was deleted since: keep it visible so the choice isn't silently lost
+  const selectOptions = options.some((o) => o.id === ruleId) ? options : [...options, { id: ruleId, label: "(rule no longer exists)" }];
 
-  const changed = (k: MessageKind): boolean => drafts[k] !== values[k];
-  const anyChanged = MESSAGE_KINDS.some((k) => changed(k.id));
-  const anyEmpty = MESSAGE_KINDS.some((k) => drafts[k.id].trim().length === 0);
-
-  function setDraft(text: string) {
-    setDrafts((prev) => ({ ...prev, [active]: text }));
-  }
+  const fallback = DEFAULT_PRESETS.find((d) => d.id === defaultPresetId(type, kind));
+  const preview = fillTemplate(text, { clan: clanName, players: SAMPLE_PLAYERS });
+  const hasPlayers = text.includes("{players}");
+  const changed = name !== preset.name || text !== preset.text || ruleId !== preset.ruleId;
+  const cleanName = name.trim() || "My preset";
+  const draft = { name: cleanName, text, ruleId };
 
   /** Puts the token where the cursor is. */
   function insert(token: string) {
     const el = areaRef.current;
-    const start = el?.selectionStart ?? draft.length;
-    const end = el?.selectionEnd ?? draft.length;
-    setDraft(draft.slice(0, start) + token + draft.slice(end));
+    const start = el?.selectionStart ?? text.length;
+    const end = el?.selectionEnd ?? text.length;
+    setText(text.slice(0, start) + token + text.slice(end));
     requestAnimationFrame(() => {
       el?.focus();
       el?.setSelectionRange(start + token.length, start + token.length);
     });
   }
 
-  async function copy() {
-    showToast((await copyToClipboard(preview)) ? copiedToast : "Couldn't copy to the clipboard");
+  function uniqueName(base: string): string {
+    if (!takenNames.includes(base)) return base;
+    let n = 2;
+    while (takenNames.includes(`${base} ${n}`)) n += 1;
+    return `${base} ${n}`;
+  }
+
+  return (
+    <div className="mt-4">
+      <div className="grid gap-4 md:grid-cols-2">
+        <Field label="PRESET NAME">
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={30} disabled={isDefault} className={`${inputClass} disabled:opacity-60`} />
+        </Field>
+        <Field label={type === "warning" ? "WARN PLAYERS WHO…" : "REMIND PLAYERS WHO…"}>
+          <select value={ruleId} onChange={(e) => setRuleId(e.target.value)} disabled={selectOptions.length < 2} className={`${inputClass} disabled:opacity-60`}>
+            {selectOptions.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+
+      <div className="mt-4">
+        <Field label="MESSAGE" error={text.trim().length === 0 ? "Write a message, or use the default." : null}>
+          <textarea ref={areaRef} value={text} onChange={(e) => setText(e.target.value)} rows={4} className={inputClass} />
+        </Field>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <span className="text-[11px] text-muted">Insert:</span>
+        <button type="button" title="Your clan's name" onClick={() => insert("{clan}")} className="rounded border border-line px-2 py-1 font-mono text-[11px] text-gold transition hover:bg-gold/10">
+          {"{clan}"}
+        </button>
+        <button
+          type="button"
+          disabled={!supported}
+          title={supported ? "The players this message applies to" : "Not available here — see the note below"}
+          onClick={() => insert("{players}")}
+          className="rounded border border-line px-2 py-1 font-mono text-[11px] text-gold transition hover:bg-gold/10 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+        >
+          {"{players}"}
+        </button>
+      </div>
+
+      <div className="mt-4 rounded-xl bg-panel p-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="text-[10px] font-semibold tracking-[0.14em] text-muted">PREVIEW{hasPlayers ? " (with example names)" : ""}</div>
+          <div className={`text-[11px] font-semibold ${preview.length > CHAT_LIMIT ? "text-amber-400" : "text-muted"}`}>
+            {preview.length} / {CHAT_LIMIT}
+          </div>
+        </div>
+        <p className="mt-2 whitespace-pre-wrap text-sm text-muted2">{preview || "—"}</p>
+        {preview.length > CHAT_LIMIT && <p className="mt-2 text-[11px] text-amber-400">Clan chat only fits about {CHAT_LIMIT} characters, so a longer message may be cut off.</p>}
+      </div>
+
+      <div className="mt-4 space-y-2 rounded-xl border border-amber-500/25 bg-amber-500/5 px-4 py-3 text-xs leading-relaxed text-amber-200/90">
+        <div className="flex items-start gap-2">
+          <Info size={15} className="mt-0.5 shrink-0" />
+          <span>
+            {supported ? (
+              <>
+                You can still insert <span className="font-mono">{"{players}"}</span> here to see how the message will look. When you copy it from the page, it is replaced with the real
+                players for the rule you picked — {kind === "war" ? "from the Rule breakers panel on the Clan War page" : "from the Raiders list on Capital Hall"}.
+              </>
+            ) : (
+              <>
+                The site has no live list of players for {kind === "cwl" ? "CWL" : "this message"}, so there is nothing to put in <span className="font-mono">{"{players}"}</span> here. Write the message and name the
+                players yourself.
+              </>
+            )}
+          </span>
+        </div>
+        <div className="flex items-start gap-2">
+          <Info size={15} className="mt-0.5 shrink-0 opacity-0" />
+          <span>
+            This site can't tag players in Clash of Clans for you. Copy the message, paste it into your clan chat, then <strong>tag the players yourself</strong>.
+          </span>
+        </div>
+      </div>
+
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-2">
+          {!hasPlayers && (
+            <button
+              type="button"
+              onClick={async () => showToast((await copyToClipboard(preview)) ? "Message copied — paste it in clan chat, then tag the players yourself" : "Couldn't copy to the clipboard")}
+              disabled={!preview.trim()}
+              className={`${ghostButton} flex items-center gap-2`}
+            >
+              <Copy size={14} /> Copy message
+            </button>
+          )}
+          {isDefault && fallback && (
+            <button
+              type="button"
+              disabled={text === fallback.text && ruleId === fallback.ruleId}
+              onClick={() => {
+                setText(fallback.text);
+                setRuleId(fallback.ruleId);
+              }}
+              className={ghostButton}
+            >
+              Reset to original
+            </button>
+          )}
+          {!isDefault && (
+            <button type="button" onClick={onDelete} className={`${ghostButton} flex items-center gap-2 text-red-300 hover:text-red-200`}>
+              <Trash2 size={14} /> Delete preset
+            </button>
+          )}
+        </div>
+        <div className="ml-auto flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={!text.trim()}
+            onClick={() => onSaveAsNew({ ...draft, name: uniqueName(isDefault || cleanName === preset.name ? (cleanName === "Default" ? "My preset" : `${cleanName} copy`) : cleanName) })}
+            className={ghostButton}
+          >
+            Save as new preset
+          </button>
+          <button type="button" disabled={!changed || !text.trim()} onClick={() => onSave(draft)} className={primaryButton}>
+            Save changes
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface Props {
+  type: MessageType;
+}
+
+/**
+ * Warning / reminder messages. One tab per place (Clan War, CWL, Capital Hall, Other); each place has a
+ * default message plus any presets the leader saves. A preset is a message tied to the rule it is for,
+ * and the "Copy" buttons on the Clan War and Capital Hall pages offer them.
+ */
+export default function MessageTemplates({ type }: Props) {
+  const [settings, update] = useSettings();
+  const { rules } = useRules();
+  const [kind, setKind] = useState<MessageKind>("war");
+  const [selectedId, setSelectedId] = useState<string>(defaultPresetId(type, "war"));
+  const { showToast } = useLayoutContext();
+
+  const presets = settings.messagePresets.filter((p) => p.type === type && p.kind === kind);
+  const selected = presets.find((p) => p.id === selectedId) ?? presets[0];
+
+  const store = (next: MessagePreset[]): void => update({ messagePresets: next });
+
+  function pickKind(k: MessageKind) {
+    setKind(k);
+    setSelectedId(defaultPresetId(type, k));
+  }
+
+  function addPreset() {
+    const base = presets[0];
+    if (!base) return;
+    const names = presets.map((p) => p.name);
+    let n = 1;
+    while (names.includes(`New preset${n > 1 ? ` ${n}` : ""}`)) n += 1;
+    const created: MessagePreset = { id: newId(), type, kind, name: `New preset${n > 1 ? ` ${n}` : ""}`, text: base.text, ruleId: base.ruleId };
+    store([...settings.messagePresets, created]);
+    setSelectedId(created.id);
   }
 
   return (
@@ -78,82 +244,59 @@ export default function MessageTemplates({ values, defaults, clanName, placehold
             key={k.id}
             type="button"
             role="tab"
-            aria-selected={active === k.id}
-            onClick={() => setActive(k.id)}
-            className={`flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition ${
-              active === k.id ? "border-gold/60 bg-gold/10 text-gold" : "border-line bg-panel text-muted2 hover:text-white"
-            }`}
+            aria-selected={kind === k.id}
+            onClick={() => pickKind(k.id)}
+            className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition ${kind === k.id ? "border-gold/60 bg-gold/10 text-gold" : "border-line bg-panel text-muted2 hover:text-white"}`}
           >
             {k.label}
-            {changed(k.id) && <span title="Unsaved changes" className="h-1.5 w-1.5 rounded-full bg-amber-400" />}
           </button>
         ))}
       </div>
 
-      <div className="mt-4">
-        <Field label="MESSAGE" error={draft.trim().length === 0 ? "Write a message, or use the default." : null}>
-          <textarea ref={areaRef} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={placeholders[active]} rows={4} className={inputClass} />
-        </Field>
-      </div>
-
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <span className="text-[11px] text-muted">Insert:</span>
-        {[{ token: "{clan}", hint: "your clan's name", sample: clanName }, ...activeTokens].map((t) => (
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <span className="text-[11px] text-muted">Presets:</span>
+        {presets.map((p) => (
           <button
-            key={t.token}
+            key={p.id}
             type="button"
-            title={t.hint}
-            onClick={() => insert(t.token)}
-            className="rounded border border-line px-2 py-1 font-mono text-[11px] text-gold transition hover:bg-gold/10"
+            aria-pressed={selected?.id === p.id}
+            onClick={() => setSelectedId(p.id)}
+            className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${selected?.id === p.id ? "border-gold/60 bg-gold/10 text-gold" : "border-line text-muted2 hover:text-white"}`}
           >
-            {t.token}
+            {p.name}
           </button>
         ))}
+        <button type="button" onClick={addPreset} className="flex items-center gap-1 rounded-full border border-dashed border-line px-3 py-1 text-xs font-semibold text-muted2 transition hover:border-gold/40 hover:text-gold">
+          <Plus size={12} /> New preset
+        </button>
       </div>
 
-      <div className="mt-4 rounded-xl bg-panel p-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="text-[10px] font-semibold tracking-[0.14em] text-muted">PREVIEW</div>
-          <div className={`text-[11px] font-semibold ${preview.length > CHAT_LIMIT ? "text-amber-400" : "text-muted"}`}>
-            {preview.length} / {CHAT_LIMIT}
-          </div>
-        </div>
-        <p className="mt-2 whitespace-pre-wrap text-sm text-muted2">{preview || "—"}</p>
-        {preview.length > CHAT_LIMIT && <p className="mt-2 text-[11px] text-amber-400">Clan chat only fits about {CHAT_LIMIT} characters, so a longer message may be cut off.</p>}
-      </div>
-
-      <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-500/25 bg-amber-500/5 px-4 py-3 text-xs leading-relaxed text-amber-200/90">
-        <Info size={15} className="mt-0.5 shrink-0" />
-        <span>
-          This site can't tag players in Clash of Clans for you. Copy the message, paste it into your clan chat, then <strong>tag the players yourself</strong>.
-        </span>
-      </div>
-
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
-        {hasPlayersToken ? (
-          <span className="text-[11px] text-muted">{"{players}"} is filled in with real names by the “Copy reminder” button on the page.</span>
-        ) : (
-          <button type="button" onClick={() => void copy()} disabled={!preview.trim()} className={`${ghostButton} flex items-center gap-2`}>
-            <Copy size={14} /> Copy message
-          </button>
-        )}
-        <div className="ml-auto flex gap-2">
-          <button type="button" onClick={() => setDraft(defaults[active])} disabled={draft === defaults[active]} className={ghostButton}>
-            Use default
-          </button>
-          <button
-            type="button"
-            disabled={!anyChanged || anyEmpty}
-            onClick={() => {
-              onSave(drafts);
-              showToast("Messages saved");
-            }}
-            className={primaryButton}
-          >
-            Save messages
-          </button>
-        </div>
-      </div>
+      {selected && (
+        <PresetEditor
+          key={selected.id}
+          type={type}
+          kind={kind}
+          preset={selected}
+          clanName={settings.clanName}
+          rules={rules}
+          takenNames={presets.filter((p) => p.id !== selected.id).map((p) => p.name)}
+          onSave={(patch) => {
+            store(settings.messagePresets.map((p) => (p.id === selected.id ? { ...p, ...patch } : p)));
+            showToast("Preset saved");
+          }}
+          onSaveAsNew={(draft) => {
+            const created: MessagePreset = { id: newId(), type, kind, ...draft };
+            store([...settings.messagePresets, created]);
+            setSelectedId(created.id);
+            showToast("Saved as a new preset");
+          }}
+          onDelete={() => {
+            store(settings.messagePresets.filter((p) => p.id !== selected.id));
+            setSelectedId(defaultPresetId(type, kind));
+            showToast("Preset deleted");
+          }}
+        />
+      )}
     </div>
   );
 }

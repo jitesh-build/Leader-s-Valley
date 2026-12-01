@@ -1,3 +1,4 @@
+// client/src/Features/Home/HomePage.tsx
 import { useState } from "react";
 import { ChevronRight, RefreshCw } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -5,11 +6,13 @@ import { useClanData } from "../../lib/ClanDataProvider";
 import ClanTagForm from "../ClanWars/components/ClanTagForm";
 import { HealthCard, StatCard, WarCard } from "./components/index";
 import { buildHealth, buildStats } from "./data/buildHome";
+import { useDisplayName } from "../../lib/AuthProvider";
 import { useSettings } from "../Settings/settingsStore";
 
 export default function HomePage() {
   const navigate = useNavigate();
   const [settings] = useSettings();
+  const displayName = useDisplayName();
   const { clanTag, setClanTag, overview, loading, refreshing, error, updatedAt, refresh } = useClanData();
   const [changingClan, setChangingClan] = useState(false);
 
@@ -24,7 +27,7 @@ export default function HomePage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="text-[11px] font-semibold tracking-[0.16em] text-gold-dim">{today}</div>
-          <h1 className="mt-5 font-display text-[40px] font-bold leading-none text-white">Welcome back, {settings.leaderName}.</h1>
+          <h1 className="mt-5 font-display text-[40px] font-bold leading-none text-white">Welcome back, {displayName}.</h1>
           <p className="mt-3 text-sm text-muted">
             {clanTag === null ? (
               "Connect your clan to see live war, capital and member numbers."
@@ -116,7 +119,7 @@ export default function HomePage() {
               warUnavailable={overview?.unavailable.includes("war") ?? false}
               onOpenWarRoom={() => navigate("/clan-wars")}
             />
-            <HealthCard health={buildHealth(overview)} />
+            <HealthCard health={buildHealth(overview, settings.healthMeasures)} />
           </div>
         </>
       )}

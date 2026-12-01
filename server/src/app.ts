@@ -1,4 +1,3 @@
-// server/src/app.ts
 import express, { Request, Response, NextFunction, ErrorRequestHandler } from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";

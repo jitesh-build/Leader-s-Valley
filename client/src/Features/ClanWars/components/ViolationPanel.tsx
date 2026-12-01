@@ -1,8 +1,7 @@
+// client/src/Features/ClanWars/components/ViolationPanel.tsx
 import { useEffect, useMemo, useRef } from "react";
-import { Copy, ShieldCheck } from "lucide-react";
-import { copyToClipboard } from "../../../lib/clipboard";
-import { useLayoutContext } from "../../Layout/useLayoutContext";
-import { fillTemplate, useSettings } from "../../Settings/settingsStore";
+import { ShieldCheck } from "lucide-react";
+import CopyMessageMenu from "../../Settings/components/CopyMessageMenu";
 import type { Violation } from "../rules/types";
 import FloatingPanel from "./FloatingPanel";
 import { OUTLINE, SOFT } from "./outline";
@@ -13,6 +12,8 @@ interface Props {
   onClose: () => void;
   /** Player to scroll to and highlight. Change `nonce` to play it again for the same player. */
   focus?: { tag: string; nonce: number } | null;
+  /** Players who still have war attacks left (for the reminder message). */
+  attacksLeft: { name: string; left: number }[];
 }
 
 /**
@@ -67,15 +68,15 @@ function flash(block: HTMLElement, rgb: string): Animation[] {
   return animations;
 }
 
-export default function ViolationsPanel({ violations, activeRuleCount, onClose, focus }: Props) {
+export default function ViolationsPanel({ violations, activeRuleCount, onClose, focus, attacksLeft }: Props) {
   const blockRefs = useRef(new Map<string, HTMLLIElement>());
-  const { showToast } = useLayoutContext();
-  const [settings] = useSettings();
 
-  async function copyWarning() {
-    const text = fillTemplate(settings.warningTemplates.war, { clan: settings.clanName });
-    showToast((await copyToClipboard(text)) ? "Warning copied — paste it in clan chat, then tag the players yourself" : "Couldn't copy to the clipboard");
-  }
+  /** Players who broke the rule a warning preset is for ("any" = every rule). */
+  const breakersFor = (preset: { ruleId: string }): string[] => {
+    const names = violations.filter((v) => v.status === "violated" && (preset.ruleId === "any" || v.ruleId === preset.ruleId)).map((v) => v.memberName);
+    return [...new Set(names)].sort((a, b) => a.localeCompare(b));
+  };
+  const leftNames = attacksLeft.map((a) => `${a.name} (${a.left})`);
 
   const groups = useMemo(() => {
     const map = new Map<string, Violation[]>();
@@ -120,16 +121,10 @@ export default function ViolationsPanel({ violations, activeRuleCount, onClose, 
       title="Rule breakers"
       onClose={onClose}
       action={
-        groups.length > 0 ? (
-          <button
-            type="button"
-            onClick={() => void copyWarning()}
-            title="Copies your war warning message. Paste it in clan chat and tag the players yourself."
-            className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-bold text-gold transition hover:bg-white/10"
-          >
-            <Copy size={12} /> Copy warning
-          </button>
-        ) : undefined
+        <div className="flex items-center gap-1">
+          <CopyMessageMenu type="warning" kind="war" label="Copy warning" tone="amber" playersFor={breakersFor} />
+          <CopyMessageMenu type="reminder" kind="war" label="Copy reminder" playersFor={() => leftNames} />
+        </div>
       }
     >
       <div className="flex flex-wrap gap-2 text-[11px] font-bold">

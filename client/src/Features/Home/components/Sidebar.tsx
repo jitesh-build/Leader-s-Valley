@@ -1,13 +1,14 @@
+// client/src/Features/Home/components/Sidebar.tsx
 import { NavLink, useNavigate } from "react-router-dom";
 import { ChevronRight, ChevronsLeft, ChevronsRight, MoreHorizontal } from "lucide-react";
 import { useClanData } from "../../../lib/ClanDataProvider";
 import { navItems } from "../data/HomeData";
-import { buildNavBadges, buildSeason, initialsOf } from "../data/buildHome";
+import { buildNavBadges, buildSeason } from "../data/buildHome";
 import type { BadgeVariant } from "../types";
 import ClanBadge from "./Clanbadge";
+import ClanEmblem from "./ClanEmblem";
 import ProgressBar from "./Progressbar";
-import { useSettings } from "../../Settings/settingsStore";
-import { useAuth } from "../../../lib/AuthProvider";
+import { useAuth, useDisplayName } from "../../../lib/AuthProvider";
 
 interface Props {
   collapsed: boolean;
@@ -27,8 +28,8 @@ const BADGE_CLASS: Record<BadgeVariant, string> = {
 const DOT_CLASS: Record<BadgeVariant, string> = { live: "bg-red-500", prep: "bg-amber-400", count: "bg-gold" };
 
 export default function Sidebar({ collapsed, onToggleCollapsed, onOpenClan, onComingSoon }: Props) {
-  const [settings] = useSettings();
   const { user } = useAuth();
+  const displayName = useDisplayName();
   const navigate = useNavigate();
   const { clanTag, overview, loading, error } = useClanData();
 
@@ -46,8 +47,7 @@ export default function Sidebar({ collapsed, onToggleCollapsed, onOpenClan, onCo
         : error
           ? `${clanTag} · couldn't load`
           : clanTag;
-  const badgeText = settings.badgeInitials.trim().toUpperCase().slice(0, 3) || (clan ? initialsOf(clan.name) : "?");
-  const leaderInitial = settings.leaderName.trim().charAt(0).toUpperCase() || "?";
+  const leaderInitial = displayName.trim().charAt(0).toUpperCase() || "?";
 
   const itemClass = `relative flex h-[54px] items-center rounded-lg text-[15px] font-medium transition ${
     collapsed ? "justify-center" : "gap-4 px-4"
@@ -80,7 +80,7 @@ export default function Sidebar({ collapsed, onToggleCollapsed, onOpenClan, onCo
             collapsed ? "mx-3 justify-center p-2" : "mx-6 gap-4 px-5 py-4"
           }`}
         >
-          <ClanBadge initials={badgeText} size={38} fill="rgba(217,169,63,0.12)" stroke="#d9a93f" />
+          <ClanEmblem size={44} />
           {!collapsed && (
             <>
               <div className="min-w-0 flex-1">
@@ -183,18 +183,18 @@ export default function Sidebar({ collapsed, onToggleCollapsed, onOpenClan, onCo
         <button
           type="button"
           onClick={() => navigate("/settings")}
-          title={collapsed ? (user ? `${settings.leaderName} · ${user.email}` : settings.leaderName) : undefined}
+          title={collapsed ? (user ? `${displayName} · ${user.email}` : displayName) : undefined}
           className={`flex items-center gap-3 border-t border-line py-5 text-left transition hover:bg-white/5 ${
             collapsed ? "mt-auto justify-center" : season && clan ? "mt-5 px-9" : "mt-auto px-9"
           }`}
         >
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gold/25 text-sm font-bold text-gold-soft">
-            {leaderInitial}
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gold/15 text-sm font-bold text-gold-soft">
+            {clan?.badge ? <ClanEmblem size={34} /> : leaderInitial}
           </div>
           {!collapsed && (
             <>
               <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-semibold text-white">{settings.leaderName}</div>
+                <div className="truncate text-sm font-semibold text-white">{displayName}</div>
                 <div className="truncate text-xs text-muted">{user?.email ?? "Leader"}</div>
               </div>
               <MoreHorizontal size={20} className="shrink-0 text-muted" />

@@ -1,3 +1,4 @@
+// client/src/lib/clashApi.ts
 /**
  * Client for THIS site's own backend (`/api/clash/...`).
  * The Clash of Clans API key stays on the server — the browser never sees it.
@@ -117,6 +118,8 @@ export interface ApiOverviewWar {
 export interface ApiHealthMetric {
   id: string;
   label: string;
+  /** What the measure checks, shown in the "choose measures" menu. */
+  description: string;
   /** 0-100, or null when the game doesn't give us the data right now. */
   value: number | null;
   detail: string;
@@ -266,8 +269,11 @@ export interface ApiReportMember {
   townHallLevel: number | null;
   trophies: number | null;
   clanRank: number | null;
+  /** This season. */
   donations: number;
   donationsReceived: number;
+  /** Since the server started tracking the clan (never lower than this season). */
+  donationTotal: { donated: number; received: number };
 }
 
 export interface ApiReportAttack {
@@ -275,38 +281,30 @@ export interface ApiReportAttack {
   destructionPercentage: number;
 }
 
+/** A regular war that has ended (the last 30 days). */
 export interface ApiReportWar {
-  state: string;
+  key: string;
+  endTime: string;
+  opponent: { name: string | null; tag: string | null };
   teamSize: number;
   attacksPerMember: number;
-  startTime: string | null;
-  endTime: string | null;
-  opponent: { name: string | null; tag: string | null };
-  members: {
-    tag: string;
-    mapPosition: number;
-    attacks: (ApiReportAttack & { order: number; defenderPosition: number | null })[];
-    opponentAttacks: number;
-    bestOpponentAttack: ApiReportAttack | null;
-  }[];
+  members: { tag: string; attacks: ApiReportAttack[] }[];
 }
 
 export interface ApiReportCwlRound {
   round: number;
-  /** null = we couldn't find our war in this round. */
-  state: string | null;
-  startTime: string | null;
-  endTime: string | null;
-  opponent: { name: string | null; tag: string | null } | null;
+  endTime: string;
+  opponent: string | null;
   members: { tag: string; attacks: ApiReportAttack[] }[];
 }
 
-export interface ApiReportCwl {
-  season: string | null;
-  state: string | null;
-  /** Tags of everyone registered for this CWL. */
+/** A Clan War League season that is over. */
+export interface ApiReportCwlSeason {
+  /** e.g. "2026-10" */
+  season: string;
+  roundsSaved: number;
+  /** Everyone registered for that CWL. */
   registered: string[];
-  roundsTotal: number;
   rounds: ApiReportCwlRound[];
 }
 
@@ -314,12 +312,14 @@ export interface ApiMembersReport {
   clanTag: string;
   fetchedAt: string;
   members: ApiReportMember[];
-  /** null = no regular war right now. */
-  war: ApiReportWar | null;
-  /** null = no CWL group. */
-  cwl: ApiReportCwl | null;
-  /** Recent raid weekends, newest first (members only — no logs). */
+  /** Regular wars that ended in the last 30 days, newest first. */
+  wars: ApiReportWar[];
+  /** The last 6 CWL seasons that are over, newest first. */
+  cwlSeasons: ApiReportCwlSeason[];
+  /** The last 6 raid weekends that ended, newest first. */
   raids: { state: string | null; startTime: string | null; endTime: string | null; totalLoot: number; members: ApiRaidMember[] }[];
+  /** When the server started saving this clan's donations (totals cover the time since). */
+  tracking: { donationsSince: string | null };
   /** Parts that could not be loaded: "war", "cwl", "raid". */
   unavailable: string[];
 }

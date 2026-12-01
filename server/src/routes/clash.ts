@@ -1,3 +1,4 @@
+// server/src/routes/clash.ts
 import { Router } from "express";
 import type { Request } from "express";
 import rateLimit from "express-rate-limit";
@@ -5,6 +6,7 @@ import { asyncHandler, HttpError } from "../asyncHandler";
 import { clashStatus, cocGet, enc, normalizeClanTag } from "../services/clashApi";
 import { buildOverview } from "../services/clashOverview";
 import { buildMembersReport } from "../services/clashMembersReport";
+import { loadDonationTotals, loadFinishedCwlSeasons, loadRecentWars, recordClanHistory } from "../services/clanHistory";
 import { buildRoster } from "../services/clashRoster";
 import { withAttackTimes } from "../services/attackTimes";
 import {
@@ -169,16 +171,18 @@ router.get(
 );
 
 // GET /api/clash/clans/:tag/members-report - everything the Members page needs in ONE request:
-// roster, current war, every started CWL round, recent raid weekends. Failed parts go in `unavailable`.
+// the roster, the last 30 days of finished wars, the last 6 finished CWL seasons, the last 6 ended raid weekends
+// and donation totals. Nothing that is still running is included. Failed parts go in `unavailable`.
 router.get(
   "/clans/:tag/members-report",
   asyncHandler(async (req, res) => {
     const tag = clanTagOf(req);
     const clan = await getClan(tag);
-    const [raids, war, group] = await Promise.allSettled([
-      getRaidSeasons(tag, 6),
+    const [raids, war, group, goldPass] = await Promise.allSettled([
+      getRaidSeasons(tag, 7),
       cocGet<RawWar>(`/clans/${enc(tag)}/currentwar`, TTL.war),
       getLeagueGroup(tag),
+      cocGet<RawGoldPass>("/goldpass/seasons/current", TTL.goldPass),
     ]);
 
     const unavailable = new Set<string>();
@@ -187,28 +191,27 @@ router.get(
     if (war.status === "rejected" && !notFound(war)) unavailable.add("war");
     if (group.status === "rejected" && !notFound(group)) unavailable.add("cwl");
 
-    let cwl: { group: RawLeagueGroup; wars: { round: number; war: RawWar | null }[] } | null = null;
-    if (group.status === "fulfilled") {
-      const started = mapLeagueGroup(group.value, tag).rounds.filter((r) => r.started);
-      const wars = await Promise.all(
-        started.map(async (r) => {
-          try {
-            return { round: r.round, war: (await loadRound(tag, r.warTags)).ours };
-          } catch {
-            unavailable.add("cwl");
-            return { round: r.round, war: null };
-          }
-        })
-      );
-      cwl = { group: group.value, wars };
-    }
+    // Save anything that just finished (a war, CWL rounds) and this season's donations, then read the history back.
+    await recordClanHistory(tag, {
+      clan,
+      war: war.status === "fulfilled" ? war.value : null,
+      group: group.status === "fulfilled" ? group.value : null,
+      goldPass: goldPass.status === "fulfilled" ? goldPass.value : null,
+    });
+
+    // the CWL being played right now is left out of the history
+    const liveGroup = group.status === "fulfilled" ? group.value : null;
+    const ongoingSeason = liveGroup && liveGroup.state !== "ended" ? (liveGroup.season ?? null) : null;
+
+    const [wars, cwlSeasons, donations] = await Promise.all([loadRecentWars(tag), loadFinishedCwlSeasons(tag, ongoingSeason), loadDonationTotals(tag)]);
 
     res.json(
       buildMembersReport({
         clan,
-        war: war.status === "fulfilled" ? war.value : null,
-        cwl,
+        wars,
+        cwlSeasons,
         raids: raids.status === "fulfilled" ? raids.value : [],
+        donations,
         unavailable: [...unavailable],
       })
     );

@@ -1,19 +1,20 @@
+// client/src/Features/Settings/components/ProfileSection.tsx
 import { useState } from "react";
-import { RefreshCw } from "lucide-react";
-import ClanTagForm from "../../ClanWars/components/ClanTagForm";
-import ClanBadge from "../../Home/components/Clanbadge";
-import { initialsOf } from "../../Home/data/buildHome";
-import { useLayoutContext } from "../../Layout/useLayoutContext";
+import { RefreshCw, ShieldCheck } from "lucide-react";
+import { useAuth } from "../../../lib/AuthProvider";
 import { useClanData } from "../../../lib/ClanDataProvider";
-import { useClanRoster } from "../../../lib/useClanRoster";
-import { useSettings } from "../settingsStore";
-import { Chip, Field, SectionCard, ghostButton, inputClass, primaryButton } from "./ui";
+import ClanTagForm from "../../ClanWars/components/ClanTagForm";
+import ClanEmblem from "../../Home/components/ClanEmblem";
+import { useLayoutContext } from "../../Layout/useLayoutContext";
+import { Chip, SectionCard, ghostButton } from "./ui";
 
+const ROLE_LABEL = { leader: "Leader", coLeader: "Co-leader" } as const;
+
+/** The connected clan (name, level, tag and its real badge, all from Clash of Clans) and who you are in it. */
 export default function ProfileSection() {
-  const [settings, update] = useSettings();
+  const { user } = useAuth();
   const { showToast } = useLayoutContext();
   const { clanTag, overview, loading, refreshing, error, updatedAt, refresh } = useClanData();
-  const roster = useClanRoster(clanTag);
 
   // ---- clan (connect / change): ownership is verified with the person's in-game API token
   const [changing, setChanging] = useState(false);
@@ -24,25 +25,8 @@ export default function ProfileSection() {
     setChanging(false);
   }
 
-  // ---- your display name + badge letters (the only things the game can't tell us)
-  const [nameDraft, setNameDraft] = useState(settings.leaderName);
-  const [badgeDraft, setBadgeDraft] = useState(settings.badgeInitials);
-  const nameError = nameDraft.trim() ? null : "Enter the name the app should call you.";
-  const nextName = nameDraft.trim();
-  const nextBadge = badgeDraft.trim().toUpperCase().slice(0, 3);
-  const dirty = nextName !== settings.leaderName || nextBadge !== settings.badgeInitials;
-
-  function save() {
-    if (nameError) return;
-    update({ leaderName: nextName, badgeInitials: nextBadge });
-    setNameDraft(nextName);
-    setBadgeDraft(nextBadge);
-    showToast("Profile saved");
-  }
-
   const clan = overview?.clan ?? null;
-  const previewInitials = nextBadge || (clan ? initialsOf(clan.name) : "?");
-  const leaders = (roster.data?.members ?? []).filter((m) => m.role === "leader" || m.role === "coLeader").slice(0, 6);
+  const membership = user?.clans[0] ?? null;
   const updated = updatedAt?.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
   return (
@@ -50,35 +34,26 @@ export default function ProfileSection() {
       id="profile"
       eyebrow="IDENTITY"
       title="Clan profile"
-      description="Your clan's name, level and tag come straight from Clash of Clans. Only the name the app calls you and the badge letters are set here."
+      description="Your clan's name, level, tag and badge come straight from Clash of Clans. The name the app calls you is your in-game name, confirmed when you connected the clan."
     >
-      {/* ---- the clan ---- */}
       <div className="rounded-xl border border-line bg-panel p-5">
         {showTagForm ? (
           <ClanTagForm initial={clanTag ?? ""} onSave={clanSaved} onCancel={changing ? () => setChanging(false) : undefined} />
         ) : (
           <div className="flex flex-wrap items-center gap-5">
-            <ClanBadge initials={previewInitials} size={52} fill="rgba(217,169,63,0.12)" stroke="#d9a93f" />
+            <ClanEmblem size={60} />
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="truncate font-display text-2xl font-bold leading-tight text-white">{clan?.name ?? (loading ? "Loading…" : "Clan unavailable")}</span>
                 {clan ? <Chip tone="green">LIVE</Chip> : loading ? <Chip tone="amber">LOADING</Chip> : <Chip tone="red">ERROR</Chip>}
               </div>
               <div className="mt-0.5 text-xs text-muted">
-                {clan
-                  ? `Level ${clan.level ?? "?"} · ${clan.tag} · ${clan.memberCount} members${clan.warLeague ? ` · ${clan.warLeague}` : ""}`
-                  : (error?.message ?? clanTag)}
+                {clan ? `Level ${clan.level ?? "?"} · ${clan.tag} · ${clan.memberCount} members${clan.warLeague ? ` · ${clan.warLeague}` : ""}` : (error?.message ?? clanTag)}
               </div>
               {clan?.description && <p className="mt-2 max-w-xl text-xs text-muted2">{clan.description}</p>}
             </div>
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={refresh}
-                disabled={loading || refreshing}
-                title={updated ? `Updated ${updated}` : "Refresh"}
-                className={`${ghostButton} flex items-center gap-2`}
-              >
+              <button type="button" onClick={refresh} disabled={loading || refreshing} title={updated ? `Updated ${updated}` : "Refresh"} className={`${ghostButton} flex items-center gap-2`}>
                 <RefreshCw size={14} className={loading || refreshing ? "animate-spin" : ""} />
                 {updated ?? "Refresh"}
               </button>
@@ -90,49 +65,18 @@ export default function ProfileSection() {
         )}
       </div>
 
-      {/* ---- what's yours to set ---- */}
-      <div className="mt-6 grid gap-4 sm:grid-cols-2">
-        <div className="sm:col-span-2">
-          <Field label="YOUR DISPLAY NAME" error={nameError} hint="Used in “Welcome back, …” and the sidebar.">
-            <input value={nameDraft} onChange={(e) => setNameDraft(e.target.value)} maxLength={24} className={inputClass} />
-          </Field>
-          {leaders.length > 0 && (
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <span className="text-[11px] text-muted">Your leadership team:</span>
-              {leaders.map((m) => (
-                <button
-                  key={m.tag}
-                  type="button"
-                  onClick={() => setNameDraft(m.name.slice(0, 24))}
-                  className="rounded border border-line px-2 py-1 text-[11px] text-gold transition hover:bg-gold/10"
-                >
-                  {m.name}
-                </button>
-              ))}
+      {membership && !showTagForm && (
+        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-line bg-panel px-5 py-4">
+          <ShieldCheck size={20} className="shrink-0 text-gold" />
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-semibold text-white">
+              {membership.playerName} <span className="font-mono text-[11px] font-normal text-muted">{membership.playerTag}</span>
             </div>
-          )}
+            <div className="text-xs text-muted">Verified {ROLE_LABEL[membership.role]} of {membership.clanName}. This is the name the app calls you.</div>
+          </div>
+          <Chip tone="green">VERIFIED</Chip>
         </div>
-        <Field label="BADGE LETTERS" hint="Up to 3 letters. Leave empty to use the clan name's initials.">
-          <input value={badgeDraft} onChange={(e) => setBadgeDraft(e.target.value)} maxLength={3} className={`${inputClass} w-28 uppercase`} />
-        </Field>
-      </div>
-
-      <div className="mt-6 flex justify-end gap-2">
-        <button
-          type="button"
-          onClick={() => {
-            setNameDraft(settings.leaderName);
-            setBadgeDraft(settings.badgeInitials);
-          }}
-          disabled={!dirty}
-          className={ghostButton}
-        >
-          Discard
-        </button>
-        <button type="button" onClick={save} disabled={!dirty || nameError !== null} className={primaryButton}>
-          Save changes
-        </button>
-      </div>
+      )}
     </SectionCard>
   );
 }
