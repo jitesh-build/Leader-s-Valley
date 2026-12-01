@@ -1,3 +1,4 @@
+// server/src/services/clashApi.ts
 import { HttpError } from "../asyncHandler";
 
 /**
@@ -60,11 +61,17 @@ const cache = new Map<string, CacheEntry>();
 const inflight = new Map<string, Promise<unknown>>();
 const MAX_STALE_MS = 30 * 60_000;
 
-async function fetchJson<T>(path: string, base: string, token: string): Promise<T> {
+async function fetchJson<T>(path: string, base: string, token: string, payload?: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${base}${path}`, {
-      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      method: payload === undefined ? "GET" : "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+        ...(payload === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
       signal: AbortSignal.timeout(8000),
     });
   } catch {
@@ -77,6 +84,7 @@ async function fetchJson<T>(path: string, base: string, token: string): Promise<
   // eslint-disable-next-line no-console
   console.error(`[coc] ${res.status} ${reason} ${path}`); // path + status only, never the token
 
+  if (res.status === 400) throw new HttpError(400, "Clash of Clans rejected that request");
   if (res.status === 404) throw new HttpError(404, "Not found in Clash of Clans (wrong tag, or nothing is running right now)");
   // 403 "accessDenied" = the clan's war log is private; any other 403 = our key / IP setup is wrong
   if (res.status === 403) {
@@ -123,6 +131,16 @@ export async function cocGet<T>(path: string, ttl: number | ((data: T) => number
 
   inflight.set(path, request);
   return request;
+}
+
+/**
+ * POST to the Clash of Clans API (not cached). Used for /players/{tag}/verifytoken, whose body holds the
+ * person's in-game API token — so the body is never logged and never kept.
+ */
+export async function cocPost<T>(path: string, body: unknown): Promise<T> {
+  const { base, token } = config();
+  if (!token) throw new HttpError(503, "Live data is not configured on the server");
+  return fetchJson<T>(path, base, token, body);
 }
 
 export const enc = encodeURIComponent;

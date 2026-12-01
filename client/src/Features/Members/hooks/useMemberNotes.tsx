@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { persistLocal, readPersisted } from "../../../lib/persist";
 
 export interface MemberNote {
   note: string;
@@ -11,7 +12,7 @@ const KEY = "members-notes-v1";
 
 function load(): Record<string, MemberNote> {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = readPersisted(KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : {};
     return parsed && typeof parsed === "object" ? (parsed as Record<string, MemberNote>) : {};
   } catch {
@@ -25,16 +26,12 @@ function merge(prev: MemberNote | undefined, patch: { note?: string; watch?: boo
   return { note: patch.note ?? prev?.note ?? "", watch: patch.watch ?? prev?.watch ?? false, ...(bonus ? { bonus } : {}) };
 }
 
-/** Leader-only notes, watch-list flags and CWL bonus marks, kept in localStorage until there are accounts. */
+/** Leader-only notes, watch-list flags and CWL bonus marks, saved to the account. */
 export function useMemberNotes() {
   const [notes, setNotes] = useState<Record<string, MemberNote>>(load);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(notes));
-    } catch {
-      /* storage unavailable */
-    }
+    persistLocal(KEY, JSON.stringify(notes));
   }, [notes]);
 
   const setNote = useCallback((tag: string, note: string) => setNotes((prev) => ({ ...prev, [tag]: merge(prev[tag], { note }) })), []);

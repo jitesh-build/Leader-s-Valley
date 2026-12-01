@@ -1,10 +1,10 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { RefreshCw } from "lucide-react";
+import ClanTagForm from "../../ClanWars/components/ClanTagForm";
 import ClanBadge from "../../Home/components/Clanbadge";
 import { initialsOf } from "../../Home/data/buildHome";
 import { useLayoutContext } from "../../Layout/useLayoutContext";
 import { useClanData } from "../../../lib/ClanDataProvider";
-import { parseClanTag } from "../../../lib/clashApi";
 import { useClanRoster } from "../../../lib/useClanRoster";
 import { useSettings } from "../settingsStore";
 import { Chip, Field, SectionCard, ghostButton, inputClass, primaryButton } from "./ui";
@@ -12,27 +12,16 @@ import { Chip, Field, SectionCard, ghostButton, inputClass, primaryButton } from
 export default function ProfileSection() {
   const [settings, update] = useSettings();
   const { showToast } = useLayoutContext();
-  const { clanTag, setClanTag, overview, loading, refreshing, error, updatedAt, refresh } = useClanData();
+  const { clanTag, overview, loading, refreshing, error, updatedAt, refresh } = useClanData();
   const roster = useClanRoster(clanTag);
 
-  // ---- clan tag (connect / change)
+  // ---- clan (connect / change): ownership is verified with the person's in-game API token
   const [changing, setChanging] = useState(false);
-  const [tagDraft, setTagDraft] = useState("");
-  const [tagError, setTagError] = useState<string | null>(null);
   const showTagForm = clanTag === null || changing;
 
-  function submitTag(e: FormEvent) {
-    e.preventDefault();
-    const tag = parseClanTag(tagDraft);
-    if (!tag) {
-      setTagError("That doesn't look like a clan tag. It's 3–15 letters and numbers, e.g. #2PP0JCCL.");
-      return;
-    }
-    setTagError(null);
-    setClanTag(tag);
+  function clanSaved() {
+    showToast(changing ? "Clan changed" : "Clan connected");
     setChanging(false);
-    setTagDraft("");
-    showToast(clanTag === null ? "Clan connected" : "Clan changed");
   }
 
   // ---- your display name + badge letters (the only things the game can't tell us)
@@ -66,29 +55,7 @@ export default function ProfileSection() {
       {/* ---- the clan ---- */}
       <div className="rounded-xl border border-line bg-panel p-5">
         {showTagForm ? (
-          <form onSubmit={submitTag}>
-            <Field label="CLAN TAG" error={tagError} hint="Find it in the game under your clan's name, e.g. #2PP0JCCL.">
-              <input
-                value={tagDraft}
-                onChange={(e) => setTagDraft(e.target.value)}
-                placeholder="#2PP0JCCL"
-                autoFocus={changing}
-                autoCapitalize="characters"
-                spellCheck={false}
-                className={`${inputClass} max-w-xs`}
-              />
-            </Field>
-            <div className="mt-4 flex gap-2">
-              <button type="submit" className={primaryButton}>
-                {clanTag === null ? "Connect clan" : "Save clan"}
-              </button>
-              {changing && (
-                <button type="button" onClick={() => { setChanging(false); setTagError(null); }} className={ghostButton}>
-                  Cancel
-                </button>
-              )}
-            </div>
-          </form>
+          <ClanTagForm initial={clanTag ?? ""} onSave={clanSaved} onCancel={changing ? () => setChanging(false) : undefined} />
         ) : (
           <div className="flex flex-wrap items-center gap-5">
             <ClanBadge initials={previewInitials} size={52} fill="rgba(217,169,63,0.12)" stroke="#d9a93f" />

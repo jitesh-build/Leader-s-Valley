@@ -1,4 +1,3 @@
-
 import React, { useMemo, useState } from "react";
 import { Star } from "lucide-react";
 import type { Slot, StarCount } from "../types";

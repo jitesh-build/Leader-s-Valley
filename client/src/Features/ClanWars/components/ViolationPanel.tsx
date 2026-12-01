@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef } from "react";
-import { ShieldCheck } from "lucide-react";
+import { Copy, ShieldCheck } from "lucide-react";
+import { copyToClipboard } from "../../../lib/clipboard";
+import { useLayoutContext } from "../../Layout/useLayoutContext";
+import { fillTemplate, useSettings } from "../../Settings/settingsStore";
 import type { Violation } from "../rules/types";
 import FloatingPanel from "./FloatingPanel";
 import { OUTLINE, SOFT } from "./outline";
@@ -66,6 +69,13 @@ function flash(block: HTMLElement, rgb: string): Animation[] {
 
 export default function ViolationsPanel({ violations, activeRuleCount, onClose, focus }: Props) {
   const blockRefs = useRef(new Map<string, HTMLLIElement>());
+  const { showToast } = useLayoutContext();
+  const [settings] = useSettings();
+
+  async function copyWarning() {
+    const text = fillTemplate(settings.warningTemplates.war, { clan: settings.clanName });
+    showToast((await copyToClipboard(text)) ? "Warning copied — paste it in clan chat, then tag the players yourself" : "Couldn't copy to the clipboard");
+  }
 
   const groups = useMemo(() => {
     const map = new Map<string, Violation[]>();
@@ -105,7 +115,23 @@ export default function ViolationsPanel({ violations, activeRuleCount, onClose, 
   const count = (level: Level): number => groups.filter((g) => g.level === level).length;
 
   return (
-    <FloatingPanel eyebrow="AUTO-CHECK" title="Rule breakers" onClose={onClose}>
+    <FloatingPanel
+      eyebrow="AUTO-CHECK"
+      title="Rule breakers"
+      onClose={onClose}
+      action={
+        groups.length > 0 ? (
+          <button
+            type="button"
+            onClick={() => void copyWarning()}
+            title="Copies your war warning message. Paste it in clan chat and tag the players yourself."
+            className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[11px] font-bold text-gold transition hover:bg-white/10"
+          >
+            <Copy size={12} /> Copy warning
+          </button>
+        ) : undefined
+      }
+    >
       <div className="flex flex-wrap gap-2 text-[11px] font-bold">
         <span className="rounded-full bg-red-500/20 px-2.5 py-1 text-red-300 ring-1 ring-red-500/40">{count("major")} major</span>
         <span className="rounded-full bg-amber-500/20 px-2.5 py-1 text-amber-300 ring-1 ring-amber-500/40">{count("minor")} minor</span>

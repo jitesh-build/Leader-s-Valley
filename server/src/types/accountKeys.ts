@@ -1,12 +1,12 @@
+// server/src/types/accountKeys.ts
 /**
  * Every key this app used to keep in the browser's localStorage, now mirrored per account in the
- * database (see models/UserData.ts). Keep this list in sync with the frontend's
+ * database (see models/UserData.ts). The connected clan is NOT one of them: it lives in the ClanMembership model. Keep this list in sync with the frontend's
  * lib/persist.ts (SYNCED_KEYS) and Features/Settings/dataStorage.ts (DATA_ITEMS) — all three
  * must list the same keys, or an account's data will only partially sync.
  */
 export const ACCOUNT_DATA_KEYS = [
   "clan-settings-v1",
-  "clash-clan-tag-v1",
   "clanwar-source-v1",
   "clanwar-rules-v1",
   "members-notes-v1",

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Outlet, useNavigate } from "react-router-dom";
 import { ClanDataProvider, useClanData } from "../../lib/ClanDataProvider";
+import { persistLocal, readPersisted } from "../../lib/persist";
 import { Sidebar, Toast } from "../Home/components";
 import { useSyncSettingsFromClan } from "../Settings/useSyncSettings";
 import type { LayoutContext } from "./useLayoutContext";
@@ -14,11 +15,7 @@ function Shell() {
   useSyncSettingsFromClan();
   const [toast, setToast] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem(COLLAPSE_KEY) === "1";
-    } catch {
-      return false;
-    }
+    return readPersisted(COLLAPSE_KEY) === "1";
   });
 
   useEffect(() => {
@@ -29,11 +26,7 @@ function Shell() {
 
   // Remember the sidebar state across reloads.
   useEffect(() => {
-    try {
-      localStorage.setItem(COLLAPSE_KEY, collapsed ? "1" : "0");
-    } catch {
-      /* storage unavailable — ignore */
-    }
+    persistLocal(COLLAPSE_KEY, collapsed ? "1" : "0");
   }, [collapsed]);
 
   const showToast = useCallback((message: string) => setToast(message), []);

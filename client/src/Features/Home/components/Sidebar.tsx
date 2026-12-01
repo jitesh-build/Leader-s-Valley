@@ -1,4 +1,4 @@
-import { NavLink } from "react-router-dom";
+import { NavLink, useNavigate } from "react-router-dom";
 import { ChevronRight, ChevronsLeft, ChevronsRight, MoreHorizontal } from "lucide-react";
 import { useClanData } from "../../../lib/ClanDataProvider";
 import { navItems } from "../data/HomeData";
@@ -7,6 +7,7 @@ import type { BadgeVariant } from "../types";
 import ClanBadge from "./Clanbadge";
 import ProgressBar from "./Progressbar";
 import { useSettings } from "../../Settings/settingsStore";
+import { useAuth } from "../../../lib/AuthProvider";
 
 interface Props {
   collapsed: boolean;
@@ -27,6 +28,8 @@ const DOT_CLASS: Record<BadgeVariant, string> = { live: "bg-red-500", prep: "bg-
 
 export default function Sidebar({ collapsed, onToggleCollapsed, onOpenClan, onComingSoon }: Props) {
   const [settings] = useSettings();
+  const { user } = useAuth();
+  const navigate = useNavigate();
   const { clanTag, overview, loading, error } = useClanData();
 
   const badges = buildNavBadges(overview);
@@ -176,28 +179,28 @@ export default function Sidebar({ collapsed, onToggleCollapsed, onOpenClan, onCo
           </div>
         )}
 
-        {/* User */}
-        <div
-          className={`flex items-center gap-3 border-t border-line py-5 ${
+        {/* Account — click through to Settings → Your account */}
+        <button
+          type="button"
+          onClick={() => navigate("/settings")}
+          title={collapsed ? (user ? `${settings.leaderName} · ${user.email}` : settings.leaderName) : undefined}
+          className={`flex items-center gap-3 border-t border-line py-5 text-left transition hover:bg-white/5 ${
             collapsed ? "mt-auto justify-center" : season && clan ? "mt-5 px-9" : "mt-auto px-9"
           }`}
         >
-          <div
-            title={collapsed ? settings.leaderName : undefined}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gold/25 text-sm font-bold text-gold-soft"
-          >
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gold/25 text-sm font-bold text-gold-soft">
             {leaderInitial}
           </div>
           {!collapsed && (
             <>
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-semibold text-white">{settings.leaderName}</div>
-                <div className="text-xs text-muted">Leader</div>
+                <div className="truncate text-xs text-muted">{user?.email ?? "Leader"}</div>
               </div>
               <MoreHorizontal size={20} className="shrink-0 text-muted" />
             </>
           )}
-        </div>
+        </button>
       </div>
 
       {/* Collapse / expand handle, sitting on the sidebar's right edge */}

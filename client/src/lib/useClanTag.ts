@@ -1,45 +1,25 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback } from "react";
+import { useAuth } from "./AuthProvider";
 
 /**
- * The clan this browser is looking at. Stored in localStorage for now (like the clan rules);
- * when accounts exist, load/save it from the user's profile here and nothing else has to change.
- * Every component that calls this hook updates together (and across browser tabs).
+ * The clan this account is connected to ("#TAG"), or null if none yet.
+ * It comes from the account in the database, where it was saved after the person proved they lead / co-lead it.
+ *
+ * Accounts hold one clan for now; when they can hold several, this is the one place to pick the "active" clan.
+ *
+ * setClanTag(null) disconnects the clan. Passing a tag does nothing on purpose: connecting is done by
+ * <ClanTagForm /> (it verifies ownership and saves the clan), so by the time a form calls onSave(tag) it is already saved.
  */
-const KEY = "clash-clan-tag-v1";
-const listeners = new Set<() => void>();
-
-function read(): string | null {
-  try {
-    return localStorage.getItem(KEY);
-  } catch {
-    return null;
-  }
-}
-
-function subscribe(onChange: () => void): () => void {
-  listeners.add(onChange);
-  const onStorage = (e: StorageEvent) => {
-    if (e.key === KEY) onChange();
-  };
-  window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(onChange);
-    window.removeEventListener("storage", onStorage);
-  };
-}
-
 export function useClanTag(): { clanTag: string | null; setClanTag: (tag: string | null) => void } {
-  const clanTag = useSyncExternalStore(subscribe, read, () => null);
+  const { user, disconnectClan } = useAuth();
+  const clanTag = user?.clans[0]?.clanTag ?? null;
 
-  const setClanTag = useCallback((tag: string | null) => {
-    try {
-      if (tag) localStorage.setItem(KEY, tag);
-      else localStorage.removeItem(KEY);
-    } catch {
-      /* storage unavailable — the tag just won't be remembered */
-    }
-    listeners.forEach((l) => l());
-  }, []);
+  const setClanTag = useCallback(
+    (tag: string | null) => {
+      if (tag === null && clanTag !== null) void disconnectClan(clanTag).catch(() => undefined);
+    },
+    [clanTag, disconnectClan]
+  );
 
   return { clanTag, setClanTag };
 }

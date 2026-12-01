@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Copy } from "lucide-react";
+import { copyToClipboard } from "../../../lib/clipboard";
 import { useLayoutContext } from "../../Layout/useLayoutContext";
 import { formatNumber } from "../../Members/format";
 import { fillTemplate, useSettings } from "../../Settings/settingsStore";
@@ -50,13 +51,13 @@ export default function RaidersPanel({ raiders, noActivity, weekend, weekendsTra
 
   async function copyReminder() {
     const names = [...pending.map((p) => `${p.r.name} (${p.left})`), ...noActivity.map((n) => n.name)];
-    const text = fillTemplate(settings.raidReminderTemplate, { players: names.join(", "), clan: settings.clanName });
-    try {
-      await navigator.clipboard.writeText(text);
-      showToast("Reminder copied — paste it in clan chat");
-    } catch {
-      showToast("Couldn't copy to the clipboard");
-    }
+    const text = fillTemplate(settings.reminderTemplates.capital, { players: names.join(", "), clan: settings.clanName });
+    showToast((await copyToClipboard(text)) ? "Reminder copied — paste it in clan chat, then tag the players yourself" : "Couldn't copy to the clipboard");
+  }
+
+  async function copyWarning() {
+    const text = fillTemplate(settings.warningTemplates.capital, { clan: settings.clanName });
+    showToast((await copyToClipboard(text)) ? "Warning copied — paste it in clan chat, then tag the players yourself" : "Couldn't copy to the clipboard");
   }
 
   const tabs: { id: Tab; label: string; badge?: number }[] = [
@@ -100,11 +101,16 @@ export default function RaidersPanel({ raiders, noActivity, weekend, weekendsTra
             <>
               <div className="mb-3 flex items-center justify-between gap-3">
                 <p className="text-xs text-muted">{live ? "Still have raid attacks to use before the weekend ends." : "Left raid attacks unused last weekend."}</p>
-                {live && (
-                  <button type="button" onClick={() => void copyReminder()} className="flex shrink-0 items-center gap-1.5 text-[11px] font-semibold text-gold hover:brightness-110">
-                    <Copy size={12} /> Copy reminder
+                <div className="flex shrink-0 items-center gap-3">
+                  {live && (
+                    <button type="button" onClick={() => void copyReminder()} className="flex items-center gap-1.5 text-[11px] font-semibold text-gold hover:brightness-110">
+                      <Copy size={12} /> Copy reminder
+                    </button>
+                  )}
+                  <button type="button" onClick={() => void copyWarning()} className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-400 hover:brightness-110">
+                    <Copy size={12} /> Copy warning
                   </button>
-                )}
+                </div>
               </div>
               <ul className="max-h-[300px] space-y-1.5 overflow-y-auto pr-1">
                 {pending.map(({ r, left }) => (

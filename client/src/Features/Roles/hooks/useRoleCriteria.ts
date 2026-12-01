@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { persistLocal, readPersisted } from "../../../lib/persist";
 import { DEFAULT_CRITERIA } from "../criteria";
 import type { RoleCriteria } from "../types";
 
@@ -6,7 +7,7 @@ const KEY = "role-criteria-v1";
 
 function load(): RoleCriteria {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = readPersisted(KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : {};
     return { ...DEFAULT_CRITERIA, ...(parsed && typeof parsed === "object" ? (parsed as Partial<RoleCriteria>) : {}) };
   } catch {
@@ -18,11 +19,7 @@ export function useRoleCriteria() {
   const [criteria, setCriteria] = useState<RoleCriteria>(load);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(criteria));
-    } catch {
-      /* storage unavailable */
-    }
+    persistLocal(KEY, JSON.stringify(criteria));
   }, [criteria]);
 
   const setCriterion = useCallback((key: keyof RoleCriteria, value: number) => {

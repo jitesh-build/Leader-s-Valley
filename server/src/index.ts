@@ -1,5 +1,7 @@
+// server/src/index.ts
 import express, { Request, Response, NextFunction, ErrorRequestHandler } from "express";
 import cors from "cors";
+import cookieParser from "cookie-parser";
 import dotenv from "dotenv";
 import http from "http";
 import { connectDB } from "./db";
@@ -8,6 +10,9 @@ import warsRouter from "./routes/wars";
 import slotsRouter from "./routes/slots";
 import enemyScoutsRouter from "./routes/enemyScouts";
 import clashRouter from "./routes/clash";
+import authRouter from "./routes/auth";
+import accountDataRouter from "./routes/accountData";
+import accountClanRouter from "./routes/accountClan";
 import { HttpError } from "./asyncHandler";
 
 dotenv.config();
@@ -29,10 +34,10 @@ const MONGODB_URI = requireEnv("MONGODB_URI");
 
 const app = express();
 
-app.set("trust proxy", 1);
-
-app.use(cors({ origin: CLIENT_ORIGIN }));
-app.use(express.json());
+app.use(cors({ origin: CLIENT_ORIGIN, credentials: true }));
+// 300kb covers the 200kb account-data items with room for JSON overhead; the routes enforce their own tighter limits.
+app.use(express.json({ limit: "300kb" }));
+app.use(cookieParser());
 
 app.get("/api/health", (_req: Request, res: Response) => {
   res.json({ status: "ok" });
@@ -42,6 +47,9 @@ app.use("/api/wars", warsRouter);
 app.use("/api", slotsRouter);
 app.use("/api", enemyScoutsRouter);
 app.use("/api/clash", clashRouter);
+app.use("/api/auth", authRouter);
+app.use("/api/account/data", accountDataRouter);
+app.use("/api/account/clans", accountClanRouter);
 
 app.use((_req: Request, res: Response) => {
   res.status(404).json({ error: "Not found" });

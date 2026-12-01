@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
+import { persistLocal, readPersisted } from "../../../lib/persist";
 import type { PlannedChange, Role } from "../types";
 
 const KEY = "role-plan-v1";
 
 function load(): PlannedChange[] {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = readPersisted(KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? (parsed as PlannedChange[]) : [];
   } catch {
@@ -25,11 +26,7 @@ export function useRoleChanges() {
   const [changes, setChanges] = useState<PlannedChange[]>(load);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(changes));
-    } catch {
-      /* storage unavailable */
-    }
+    persistLocal(KEY, JSON.stringify(changes));
   }, [changes]);
 
   const addChange = useCallback((input: { tag: string; name: string; from: Role; to: Role; reason: string }) => {

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Info, RefreshCw } from "lucide-react";
 import { useClanTag } from "../../lib/useClanTag";
+import { persistLocal, readPersisted } from "../../lib/persist";
 import ClanTagForm from "./components/ClanTagForm";
 import { RuleBreakersButton, RulesButton } from "./components/PanelButtons";
 import RuleEditor from "./components/RuleEditor";
@@ -14,7 +15,6 @@ import { useNow } from "./hooks/useNow";
 import { useRules } from "./hooks/useRules";
 import { useWarData } from "./hooks/useWarData";
 import { evaluateRules } from "./rules/engine";
-import { phaseOfWar, rulePhase } from "./rules/phase";
 import type { Assignments, Rule } from "./rules/types";
 
 /**
@@ -32,11 +32,7 @@ const NO_ASSIGNMENTS: Assignments = {};
 const SOURCE_KEY = "clanwar-source-v1";
 
 function loadSource(): WarSource {
-  try {
-    return localStorage.getItem(SOURCE_KEY) === "cwl" ? "cwl" : "war";
-  } catch {
-    return "war";
-  }
+  return readPersisted(SOURCE_KEY) === "cwl" ? "cwl" : "war";
 }
 
 const SOURCES: { id: WarSource; label: string }[] = [
@@ -54,11 +50,7 @@ export default function ClanWarPage() {
   const [changingClan, setChangingClan] = useState(false);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(SOURCE_KEY, source);
-    } catch {
-      /* storage unavailable — the choice just won't be remembered */
-    }
+    persistLocal(SOURCE_KEY, source);
   }, [source]);
 
   const sample = useWarData();
@@ -120,11 +112,7 @@ export default function ClanWarPage() {
     return { violatedMembers: violated.size, atRiskMembers: risk.size };
   }, [violations]);
 
-  // Which rules are being checked right now: preparation-day rules on prep day, battle-day rules after that.
-  const activePhase = war ? phaseOfWar(war.state) : null;
-  const activeRuleCount = rules.filter(
-    (r) => r.enabled && r.type !== "manual" && (activePhase === null || rulePhase(r) === activePhase)
-  ).length;
+  const activeRuleCount = rules.filter((r) => r.enabled && r.type !== "manual").length;
 
   const showClanForm = !demo && (clanTag === null || changingClan);
   const lastUpdated = live.updatedAt?.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -191,7 +179,6 @@ export default function ClanWarPage() {
             <RulesPanel
               rules={rules}
               countByRule={countByRule}
-              activePhase={activePhase}
               onAdd={() => setEditor({ rule: null })}
               onEdit={(rule) => setEditor({ rule })}
               onToggle={toggleRule}

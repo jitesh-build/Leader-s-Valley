@@ -39,3 +39,20 @@ export function Chip({ tone, children }: { tone: "green" | "amber" | "red" | "mu
   } as const;
   return <span className={`rounded px-1.5 py-0.5 text-[9px] font-bold tracking-wider ring-1 ${styles[tone]}`}>{children}</span>;
 }
+
+
+export function Slide({ id, text, active, onClick, }: { id: string; text: string; active: boolean; onClick: () => void; }) {
+    return (
+        <div
+            id={id}
+            onClick={onClick}
+            className={`px-3 py-1 border rounded-md cursor-pointer mb-3 transition-colors ${
+                active
+                    ? "border-yellow-400 text-yellow-400 bg-yellow-400/10"
+                    : "border-black bg-black/20"
+            }`}
+        >
+            {text}
+        </div>
+    );
+}

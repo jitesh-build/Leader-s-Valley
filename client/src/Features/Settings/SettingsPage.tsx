@@ -1,13 +1,17 @@
-import { Bell, Database, Hourglass, Plug, Shield, type LucideIcon } from "lucide-react";
+import { Bell, Database, Hourglass, Plug, Shield, TriangleAlert, UserCircle, type LucideIcon } from "lucide-react";
+import AccountSection from "./components/AccountSection";
 import ComingSoonSection from "./components/ComingSoonSection";
 import ConnectionSection from "./components/ConnectionSection";
 import DataSection from "./components/DataSection";
 import ProfileSection from "./components/ProfileSection";
 import RemindersSection from "./components/RemindersSection";
+import WarningSection from "./components/WarningSection";
 
 const SECTIONS: { id: string; label: string; icon: LucideIcon }[] = [
   { id: "profile", label: "Clan profile", icon: Shield },
+  { id: "account", label: "Your account", icon: UserCircle },
   { id: "connection", label: "Connection", icon: Plug },
+  { id: "warnings", label: "Warnings", icon: TriangleAlert},
   { id: "reminders", label: "Reminders", icon: Bell },
   { id: "data", label: "Your data", icon: Database },
   { id: "soon", label: "Coming soon", icon: Hourglass },
@@ -40,7 +44,9 @@ export default function SettingsPage() {
 
         <div className="min-w-0 space-y-5">
           <ProfileSection />
+          <AccountSection />
           <ConnectionSection />
+          <WarningSection />
           <RemindersSection />
           <DataSection />
           <ComingSoonSection />

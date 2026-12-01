@@ -1,5 +1,3 @@
-
-
 import React from "react";
 import type { StarCount } from "../types";
 import { STAR_TIER_CLASSES } from "../lib/starTiers";

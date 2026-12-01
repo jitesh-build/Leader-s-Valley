@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { persistLocal, readPersisted } from "../../../lib/persist";
 import type { UpgradeFocus } from "../types";
 
 const KEY = "capital-focus-v1";
@@ -9,7 +10,7 @@ export const costKey = (districtId: number, level: number): string => `${distric
 
 function load(): UpgradeFocus {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = readPersisted(KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : {};
     if (!parsed || typeof parsed !== "object") return DEFAULT;
     const p = parsed as Partial<UpgradeFocus>;
@@ -27,11 +28,7 @@ export function useUpgradeFocus() {
   const [focus, setFocus] = useState<UpgradeFocus>(load);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(focus));
-    } catch {
-      /* storage unavailable */
-    }
+    persistLocal(KEY, JSON.stringify(focus));
   }, [focus]);
 
   const update = useCallback((patch: Partial<Omit<UpgradeFocus, "costs">>) => setFocus((prev) => ({ ...prev, ...patch })), []);

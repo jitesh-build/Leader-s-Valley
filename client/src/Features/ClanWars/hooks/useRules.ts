@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { persistLocal, readPersisted } from "../../../lib/persist";
 import { DEFAULT_RULES } from "../rules/defaultRules";
 import type { Rule } from "../rules/types";
 
@@ -6,7 +7,7 @@ const STORAGE_KEY = "clanwar-rules-v1";
 
 function load(): Rule[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = readPersisted(STORAGE_KEY);
     if (!raw) return DEFAULT_RULES;
     const parsed: unknown = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as Rule[]) : DEFAULT_RULES;
@@ -15,19 +16,12 @@ function load(): Rule[] {
   }
 }
 
-/**
- * Rules live in localStorage for now. When you add a backend, replace the
- * load/save here with API calls — nothing else needs to change.
- */
+/** Rules are saved to the account (see lib/persist.ts). */
 export function useRules() {
   const [rules, setRules] = useState<Rule[]>(load);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(rules));
-    } catch {
-      /* storage unavailable — rules just won't persist */
-    }
+    persistLocal(STORAGE_KEY, JSON.stringify(rules));
   }, [rules]);
 
   /** Adds the rule, or replaces it if one with the same id exists. */

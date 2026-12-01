@@ -1,6 +1,7 @@
 import { useMemo, useRef } from "react";
 import { Download, Trash2, Upload } from "lucide-react";
 import { useLayoutContext } from "../../Layout/useLayoutContext";
+import { flushPersisted } from "../../../lib/persist";
 import { DATA_ITEMS, downloadBackup, formatBytes, readRaw, removeKeys, restoreBackup } from "../dataStorage";
 import { Chip, SectionCard, ghostButton } from "./ui";
 
@@ -18,7 +19,8 @@ export default function DataSection() {
   );
 
   // Pages keep their data in memory while open, so reload after a reset/import to make everything agree.
-  const reloadSoon = (): void => void setTimeout(() => window.location.reload(), 700);
+  // Changes are saved to the account a moment after they happen, so send them before reloading.
+  const reloadSoon = (): void => void flushPersisted().finally(() => setTimeout(() => window.location.reload(), 300));
 
   function resetKeys(keys: string[], message: string) {
     removeKeys(keys);
@@ -45,7 +47,7 @@ export default function DataSection() {
       id="data"
       eyebrow="STORAGE"
       title="Your data"
-      description="Until there's a backend, your rules, notes and settings live in this browser only. Clearing browser data or switching device would lose them — download a backup to keep them safe."
+      description="Your rules, notes and settings are saved to your account, so they follow you to any device you sign in on. This backup is an extra copy you keep yourself."
     >
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" onClick={downloadBackup} className={`${ghostButton} flex items-center gap-2`}>

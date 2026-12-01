@@ -1,4 +1,3 @@
-
 import React from "react";
 import type { EnemyScout, Slot, StarCount, War, WarSummary } from "../types";
 import BasePips, { EnemyBaseOwnership } from "./BasePips";

@@ -1,4 +1,4 @@
-import { parseClanTag } from "../../lib/clashApi";
+import { persistLocal, readPersisted, removePersistedLocal } from "../../lib/persist";
 
 export interface DataItem {
   key: string;
@@ -17,21 +17,14 @@ const isJson = (raw: string): boolean => {
   }
 };
 
-/** Everything the app keeps in this browser until you have accounts. */
+/**
+ * Every key this app keeps in the account.
+ * Keep this list's keys in sync with lib/persist.ts (SYNCED_KEYS) and the server's
+ * server/types/accountKeys.ts.
+ */
 export const DATA_ITEMS: DataItem[] = [
   { key: "clan-settings-v1", label: "Clan settings", description: "Display name, badge letters and reminder message" },
-  {
-    key: "clash-clan-tag-v1",
-    label: "Connected clan",
-    description: "The clan tag this browser loads live data for",
-    check: (raw) => parseClanTag(raw) !== null,
-  },
-  {
-    key: "clanwar-source-v1",
-    label: "War view",
-    description: "Whether the Clan War page shows the regular war or the CWL round",
-    check: (raw) => raw === "war" || raw === "cwl",
-  },
+  { key: "clanwar-source-v1", label: "War view", description: "Whether the Clan War page shows the regular war or the CWL round", check: (raw) => raw === "war" || raw === "cwl" },
   { key: "clanwar-rules-v1", label: "War rules", description: "Rules and custom rules from the Clan War page" },
   { key: "members-notes-v1", label: "Member notes", description: "Leader notes and the watch list" },
   { key: "role-criteria-v1", label: "Role criteria", description: "Promotion and review thresholds" },
@@ -41,19 +34,11 @@ export const DATA_ITEMS: DataItem[] = [
 ];
 
 export function readRaw(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
+  return readPersisted(key);
 }
 
 export function removeKeys(keys: string[]): void {
-  try {
-    for (const k of keys) localStorage.removeItem(k);
-  } catch {
-    /* ignore */
-  }
+  for (const k of keys) removePersistedLocal(k);
 }
 
 export function formatBytes(n: number): string {
@@ -84,7 +69,7 @@ export function downloadBackup(): void {
 
 export type RestoreResult = { ok: true; restored: number } | { ok: false; error: string };
 
-/** Validates a backup file and writes it back. Unknown keys are ignored, never written. */
+/** Validates a backup file and writes it back (and, once signed in, to the account). Unknown keys are ignored, never written. */
 export function restoreBackup(text: string): RestoreResult {
   let parsed: unknown;
   try {
@@ -103,10 +88,6 @@ export function restoreBackup(text: string): RestoreResult {
     const check = items.get(k)?.check ?? isJson;
     if (!check(v)) return { ok: false, error: "The backup contains corrupted data." };
   }
-  try {
-    for (const [k, v] of entries) localStorage.setItem(k, v as string);
-  } catch {
-    return { ok: false, error: "Couldn't write to browser storage." };
-  }
+  for (const [k, v] of entries) persistLocal(k, v as string);
   return { ok: true, restored: entries.length };
 }

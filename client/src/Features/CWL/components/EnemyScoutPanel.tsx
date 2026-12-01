@@ -1,4 +1,3 @@
-
 import React, { useMemo } from "react";
 import { Star, X } from "lucide-react";
 import type { EnemyScout, StarCount } from "../types";

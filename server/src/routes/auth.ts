@@ -1,7 +1,10 @@
+// server/src/routes/auth.ts
 import { Router } from "express";
 import type { Response } from "express";
+import type { Types } from "mongoose";
 import { User } from "../models/User";
 import { UserData } from "../models/UserData";
+import { ClanMembership, clansForUser } from "../models/ClanMembership";
 import { asyncHandler, HttpError } from "../asyncHandler";
 import { hashPassword, isPasswordStrongEnough, verifyPassword } from "../auth/password";
 import { createResetToken, hashResetToken, SESSION_MAX_AGE_MS, signSessionToken } from "../auth/tokens";
@@ -30,30 +33,54 @@ function setSession(res: Response, userId: string): void {
   res.cookie(SESSION_COOKIE, signSessionToken(userId), cookieOptions());
 }
 
-function profile(u: { _id: unknown; email: string; leaderName: string }) {
-  return { id: String(u._id), email: u.email, leaderName: u.leaderName };
+/** 3-20 characters: letters, numbers, underscore, dot, hyphen. Unique, ignoring upper/lower case. */
+const USERNAME_RE = /^[A-Za-z0-9_.-]{3,20}$/;
+
+function normalizeUsername(raw: unknown): string {
+  const name = typeof raw === "string" ? raw.trim() : "";
+  if (!USERNAME_RE.test(name)) {
+    throw new HttpError(400, "Username must be 3-20 characters: letters, numbers, _ . or -");
+  }
+  return name;
+}
+
+async function profile(u: { _id: Types.ObjectId; email: string; username?: string | undefined; leaderName?: string | undefined }) {
+  return {
+    id: String(u._id),
+    email: u.email,
+    // accounts made before usernames existed fall back to their old display name
+    username: u.username ?? u.leaderName ?? "Leader",
+    clans: await clansForUser(u._id),
+  };
 }
 
 // POST /api/auth/register
 router.post(
   "/register",
   asyncHandler(async (req, res) => {
-    const { email: rawEmail, password, leaderName } = req.body as { email?: unknown; password?: unknown; leaderName?: unknown };
+    const { email: rawEmail, password, username: rawUsername } = req.body as { email?: unknown; password?: unknown; username?: unknown };
     const email = normalizeEmail(rawEmail);
     if (typeof password !== "string" || !isPasswordStrongEnough(password)) {
       throw new HttpError(400, "Password must be at least 8 characters");
     }
-    const name = typeof leaderName === "string" ? leaderName.trim().slice(0, 24) : "";
-    if (!name) throw new HttpError(400, "Tell us what to call you");
+    const username = normalizeUsername(rawUsername);
+    const usernameLower = username.toLowerCase();
 
-    const existing = await User.findOne({ email }).lean();
-    if (existing) throw new HttpError(409, "An account with this email already exists");
+    if (await User.findOne({ email }).lean()) throw new HttpError(409, "An account with this email already exists");
+    if (await User.findOne({ usernameLower }).lean()) throw new HttpError(409, "That username is taken");
 
     const passwordHash = await hashPassword(password);
-    const user = await User.create({ email, passwordHash, leaderName: name });
+    let user;
+    try {
+      user = await User.create({ email, passwordHash, username, usernameLower });
+    } catch (err) {
+      // two people registering the same name/email at the same moment
+      if ((err as { code?: number }).code === 11000) throw new HttpError(409, "That username or email is already in use");
+      throw err;
+    }
 
     setSession(res, String(user._id));
-    res.status(201).json({ user: profile(user) });
+    res.status(201).json({ user: await profile(user) });
   })
 );
 
@@ -72,7 +99,7 @@ router.post(
     }
 
     setSession(res, String(user._id));
-    res.json({ user: profile(user) });
+    res.json({ user: await profile(user) });
   })
 );
 
@@ -89,7 +116,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const user = await User.findById(req.userId).lean();
     if (!user) throw new HttpError(401, "Please log in");
-    res.json({ user: profile(user) });
+    res.json({ user: await profile(user) });
   })
 );
 
@@ -146,7 +173,7 @@ router.post(
     await user.save();
 
     setSession(res, String(user._id));
-    res.json({ user: profile(user) });
+    res.json({ user: await profile(user) });
   })
 );
 
@@ -174,7 +201,11 @@ router.delete(
   "/account",
   requireAuth,
   asyncHandler(async (req, res) => {
-    await Promise.all([User.findByIdAndDelete(req.userId), UserData.deleteMany({ userId: req.userId })]);
+    await Promise.all([
+      User.findByIdAndDelete(req.userId),
+      UserData.deleteMany({ userId: req.userId }),
+      ClanMembership.deleteMany({ userId: req.userId }),
+    ]);
     res.clearCookie(SESSION_COOKIE, { path: "/" });
     res.status(204).send();
   })

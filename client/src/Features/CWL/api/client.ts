@@ -11,10 +11,6 @@ declare global {
   }
 }
 
-// Locally, Vite proxies "/api" to localhost:4000, so this stays empty.
-// On Render (or anywhere client + server are separate deployments), set
-// VITE_API_URL to the deployed backend's origin, e.g.
-// https://cwl-assigner-server.onrender.com
 const API_BASE_URL: string = import.meta.env.VITE_API_URL ?? "";
 
 export class ApiError extends Error {
