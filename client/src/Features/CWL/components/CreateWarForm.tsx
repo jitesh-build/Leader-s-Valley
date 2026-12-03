@@ -1,16 +1,20 @@
-import React, { useState } from "react";
-import { WAR_MODE_SIZES, WarMode } from "../types";
+// client/src/Features/CWL/components/CreateWarForm.tsx
+import React, { useEffect, useRef, useState } from "react";
+import { WAR_MODE_SIZES, WarMode, type WarSuggestion } from "../types";
 import { OUTLINE, SOFT } from "../lib/outline";
 import { BTN_GOLD, INPUT, LABEL, PANEL } from "../lib/gameStyles";
-import { DIVISIONS, formatTier } from "../lib/leagues";
+import { DIVISIONS, formatTier, parseLeagueTier } from "../lib/leagues";
 // import { themeForLeague, LEAGUE_BY_ID } from "../lib/leagues";
 import type { Division, LeagueId } from "../lib/leagues";
 // import ArenaBackground from "./ArenaBackground";
 import LeagueSelect from "./LeagueSelect";
 
 interface CreateWarFormProps {
-  onCreate: (input: { name: string; mode: WarMode; size?: number; leagueTier?: string }) => Promise<void>;
+  onCreate: (input: { name: string; mode: WarMode; size?: number; leagueTier?: string; season?: string; round?: number }) => Promise<void>;
   onCancel: () => void;
+  /** What the live CWL says (league, war size, month + round). null while it loads or when it can't be read. */
+  suggestion: WarSuggestion | null;
+  suggestionLoading: boolean;
   /**
    * Fires whenever the chosen league changes (null = nothing chosen yet).
    * Use it to switch the page background behind this form while the user picks.
@@ -25,7 +29,7 @@ const MODE_OPTIONS: { mode: WarMode; label: string; hint: string }[] = [
   { mode: "custom", label: "Custom", hint: "Set your own size" },
 ];
 
-export default function CreateWarForm({ onCreate, onCancel, onLeagueChange }: CreateWarFormProps): React.ReactElement {
+export default function CreateWarForm({ onCreate, onCancel, onLeagueChange, suggestion, suggestionLoading }: CreateWarFormProps): React.ReactElement {
   const [name, setName] = useState("");
   const [mode, setMode] = useState<WarMode>("15v15");
   const [customSize, setCustomSize] = useState("15");
@@ -34,6 +38,40 @@ export default function CreateWarForm({ onCreate, onCancel, onLeagueChange }: Cr
   const [tierError, setTierError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Fill in what the live CWL tells us, once. The leader can change any of it before confirming.
+  const filled = useRef(false);
+  const [autoFilled, setAutoFilled] = useState<string[]>([]);
+  useEffect(() => {
+    if (!suggestion || filled.current) return;
+    filled.current = true;
+    const used: string[] = [];
+
+    setName(suggestion.name);
+    used.push("name");
+
+    const parsed = parseLeagueTier(suggestion.leagueTier);
+    if (parsed.league && parsed.division) {
+      setLeague(parsed.league);
+      setDivision(parsed.division);
+      onLeagueChange?.(parsed.league);
+      used.push("league");
+    }
+
+    if (suggestion.size !== null) {
+      const size = suggestion.size;
+      if (size === 5) setMode("5v5");
+      else if (size === 15) setMode("15v15");
+      else if (size === 30) setMode("30v30");
+      else {
+        setMode("custom");
+        setCustomSize(String(size));
+      }
+      used.push("size");
+    }
+    setAutoFilled(used);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [suggestion]);
 
   function pickLeague(id: LeagueId): void {
     setLeague(id);
@@ -50,7 +88,7 @@ export default function CreateWarForm({ onCreate, onCancel, onLeagueChange }: Cr
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) {
-      setError("Give this war a name, e.g. \"August 2026 CWL\"");
+      setError("Give this war a name — anything works, e.g. \"December round 1\"");
       return;
     }
     if (!league || !division) {
@@ -68,6 +106,8 @@ export default function CreateWarForm({ onCreate, onCancel, onLeagueChange }: Cr
         mode,
         ...(size !== undefined ? { size } : {}),
         leagueTier: formatTier(league, division),
+        // linked to the live round, so the page shows both teams and checks the attacks
+        ...(suggestion?.available && suggestion.season ? { season: suggestion.season, round: suggestion.round } : {}),
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create war");
@@ -83,15 +123,30 @@ export default function CreateWarForm({ onCreate, onCancel, onLeagueChange }: Cr
         Start a new CWL
       </h2>
 
+      {suggestionLoading && !suggestion && <p className="mb-4 text-xs text-white/70" style={SOFT}>Reading your clan's live CWL…</p>}
+      {suggestion && suggestion.available && (
+        <p className="mb-4 rounded-lg border border-gold/40 bg-gold/10 px-3 py-2 text-xs leading-relaxed text-gold" style={SOFT}>
+          Round {suggestion.round} is ready. We filled in the {autoFilled.join(", ")} from the live CWL. Change anything you like, then confirm — this war will show both teams and check the attacks.
+        </p>
+      )}
+      {suggestion && !suggestion.available && suggestion.reason && (
+        <p className="mb-4 rounded-lg border border-white/15 bg-black/40 px-3 py-2 text-xs leading-relaxed text-white/80" style={SOFT}>
+          {suggestion.reason} {autoFilled.length > 0 ? "We still filled in what we could." : ""}
+        </p>
+      )}
+
       <label className="mb-4 block">
         <span className={LABEL}>SEASON / WAR NAME</span>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="August 2026 CWL"
+          placeholder="December round 1"
           className={INPUT}
           autoFocus
         />
+        <span className="mt-1.5 block text-[11px] leading-snug text-white/55" style={SOFT}>
+          Name it anything you like. We suggest the month and round, e.g. "December round 1" — just a suggestion, not a rule.
+        </span>
       </label>
 
       <div className="mb-4">
@@ -189,7 +244,7 @@ export default function CreateWarForm({ onCreate, onCancel, onLeagueChange }: Cr
           Cancel
         </button>
         <button type="submit" disabled={submitting} className={`${BTN_GOLD} h-[42px] px-5 text-sm`}>
-          Create war
+          {suggestion?.available ? "Confirm & create" : "Create war"}
         </button>
       </div>
     </form>

@@ -47,9 +47,11 @@ export function adaptCapital(api: ApiCapital): CapitalData {
     points: api.capitalPoints,
   };
 
-  // ---- raid weekends (API order: newest first)
+  // ---- raid weekends (API order: newest first). Picked by STATE, not by position: the newest one may still be running.
   const seasons = api.raidSeasons;
   const latest = seasons[0] ?? null;
+  /** The 6 finished weekends before the latest one (the latest is shown on its own). */
+  const previous6 = seasons.slice(1).filter((s) => s.state !== "ongoing").slice(0, 6);
 
   const weekend: RaidWeekend | null = latest && {
     state: latest.state === "ongoing" ? "ongoing" : "ended",
@@ -65,8 +67,7 @@ export function adaptCapital(api: ApiCapital): CapitalData {
     defenseLog: latest.defenseLog.map((e) => ({ name: e.name, level: e.level, districtCount: e.districtCount, districtsDestroyed: e.districtsDestroyed, attackCount: e.attackCount })),
   };
 
-  const history: RaidHistoryItem[] = seasons
-    .slice(1, 6)
+  const history: RaidHistoryItem[] = previous6
     .map((s) => ({ label: dayLabel(s.endTime), totalLoot: s.totalLoot, medals: s.offensiveReward + s.defensiveReward }))
     .reverse();
 
@@ -74,7 +75,7 @@ export function adaptCapital(api: ApiCapital): CapitalData {
   const inClan = new Set(api.clanMembers.map((m) => m.tag));
   const latestByTag = new Map((latest?.members ?? []).map((m) => [m.tag, m]));
   const totals = new Map<string, { name: string; lootedTotal: number; weekends: number }>();
-  for (const s of seasons) {
+  for (const s of latest ? [latest, ...previous6] : []) {
     for (const m of s.members) {
       const t = totals.get(m.tag) ?? { name: m.name, lootedTotal: 0, weekends: 0 };
       t.lootedTotal += m.looted;
@@ -98,9 +99,9 @@ export function adaptCapital(api: ApiCapital): CapitalData {
       };
     });
 
-  // ---- the last 6 weekends, newest first, for the date picker
-  const previousIndex = latest?.state === "ongoing" ? 1 : 0;
-  const weekends: WeekendBoard[] = seasons.slice(0, 6).map((s, i) => {
+  // ---- the latest weekend plus the 6 finished ones before it, newest first (the "Last weekend" and "Prev 6 weekends" views)
+  const shown = latest ? [latest, ...previous6] : [];
+  const weekends: WeekendBoard[] = shown.map((s, i) => {
     const ongoing = s.state === "ongoing";
     const dates = `${dayLabel(s.startTime)} – ${dayLabel(s.endTime)}`;
     return {
@@ -108,7 +109,7 @@ export function adaptCapital(api: ApiCapital): CapitalData {
       state: ongoing ? "ongoing" : "ended",
       startTime: s.startTime,
       endTime: s.endTime,
-      label: ongoing ? "Current" : i === previousIndex ? "Previous" : dates,
+      label: ongoing ? "Current" : i === 0 || (i === 1 && latest?.state === "ongoing") ? "Previous" : dates,
       dates,
       totalLoot: s.totalLoot,
       totalAttacks: s.totalAttacks,
@@ -127,6 +128,6 @@ export function adaptCapital(api: ApiCapital): CapitalData {
     raiders,
     weekends,
     noActivity,
-    weekendsTracked: seasons.length,
+    weekendsTracked: shown.length,
   };
 }

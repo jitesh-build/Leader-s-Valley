@@ -314,7 +314,7 @@ export interface ApiMembersReport {
   members: ApiReportMember[];
   /** Regular wars that ended in the last 30 days, newest first. */
   wars: ApiReportWar[];
-  /** The last 6 CWL seasons that are over, newest first. */
+  /** The last 10 CWL seasons that are over, newest first. */
   cwlSeasons: ApiReportCwlSeason[];
   /** The last 6 raid weekends that ended, newest first. */
   raids: { state: string | null; startTime: string | null; endTime: string | null; totalLoot: number; members: ApiRaidMember[] }[];

@@ -22,7 +22,7 @@ export function buildSummary(tab: TabId, all: Member[], ctx: SummaryContext): St
       const missed = sum(all, (m) => m.war?.missed ?? 0);
       const wars = ctx.data?.war.warsCount ?? 0;
       return [
-        { label: "Wars tracked", value: String(wars), sub: "ended in the last 30 days", icon: Swords, tone: "gold" },
+        { label: "Wars tracked", value: String(wars), sub: "ended in the last 60 days", icon: Swords, tone: "gold" },
         { label: "Attacks used", value: avail ? `${Math.round((used / avail) * 100)}%` : "—", sub: avail ? `${used} of ${avail} attacks` : "No finished wars yet", icon: Target, tone: "purple" },
         { label: "War stars", value: formatNumber(sum(all, (m) => m.war?.stars ?? 0)), sub: `${sum(all, (m) => m.war?.threeStars ?? 0)} three-star hits`, icon: Star, tone: "blue" },
         { label: "Missed attacks", value: String(missed), sub: `${all.filter((m) => (m.war?.missed ?? 0) > 0).length} players`, icon: ShieldAlert, tone: "red" },
@@ -32,7 +32,7 @@ export function buildSummary(tab: TabId, all: Member[], ctx: SummaryContext): St
       const seasons = ctx.data?.cwl.seasonsCount ?? 0;
       const missed = sum(all, (m) => m.cwl.missedAttacks);
       return [
-        { label: "Seasons tracked", value: String(seasons), suffix: "/ 6", sub: "finished CWL seasons", icon: Users, tone: "gold" },
+        { label: "Seasons tracked", value: String(seasons), suffix: "/ 10", sub: "finished CWL seasons", icon: Users, tone: "gold" },
         { label: "CWL stars", value: formatNumber(sum(all, (m) => m.cwl.stars)), sub: `${sum(all, (m) => m.cwl.attacksUsed)} attacks`, icon: Star, tone: "blue" },
         { label: "Bonus holders", value: String(ctx.bonusCount), sub: "marked by you", icon: Medal, tone: "purple" },
         { label: "Missed attacks", value: String(missed), sub: `${all.filter((m) => m.cwl.missedAttacks > 0).length} players`, icon: ShieldAlert, tone: "red" },
@@ -45,7 +45,7 @@ export function buildSummary(tab: TabId, all: Member[], ctx: SummaryContext): St
       const missed = sum(all, (m) => m.capital.missedAttacks);
       const weekends = ctx.data?.raid.weekendsTracked ?? 0;
       return [
-        { label: "Weekends tracked", value: String(weekends), suffix: "/ 6", sub: "finished raid weekends", icon: Landmark, tone: "gold" },
+        { label: "Weekends tracked", value: String(weekends), suffix: "/ 10", sub: "finished raid weekends", icon: Landmark, tone: "gold" },
         { label: "Raid attacks", value: String(used), suffix: `/ ${limit}`, sub: limit ? `${Math.round((used / limit) * 100)}% used` : "No raid weekends yet", icon: Target, tone: "purple" },
         { label: "Gold looted", value: formatNumber(looted), sub: used ? `${formatNumber(Math.round(looted / used))} per attack` : "—", icon: Landmark, tone: "blue" },
         { label: "Missed attacks", value: String(missed), sub: `${all.filter((m) => m.capital.missedAttacks > 0).length} players`, icon: ShieldAlert, tone: "red" },

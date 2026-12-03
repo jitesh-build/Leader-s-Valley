@@ -1,6 +1,8 @@
+// client/src/Features/CWL/components/SlotCard.tsx
 import React, { type CSSProperties } from "react";
 import { Plus, Star, X } from "lucide-react";
-import type { Slot, StarCount } from "../types";
+import { TownHall } from "../../Roles/components/ui";
+import type { LivePlayer, Slot, SlotReview, StarCount } from "../types";
 import { STAR_COUNTS, STAR_TIER_CLASSES } from "../lib/starTiers";
 import { OUTLINE, SOFT } from "../lib/outline";
 
@@ -10,6 +12,12 @@ export interface SlotCardProps {
   /** this slot is "armed" to receive the next enemy pip click into its multi-select pool */
   isArmed: boolean;
   error?: string;
+  /** Our player on this slot's team base (from the live war), with their town hall. */
+  teamPlayer: LivePlayer | null;
+  /** Enemy players by base number (from the live war). */
+  enemyPlayers: ReadonlyMap<number, LivePlayer>;
+  /** How the attack went compared with the plan. null = no live data for this war. */
+  review: SlotReview | null;
   onSelect: () => void;
   onSetStars: (stars: StarCount) => void;
   onClear: () => void;
@@ -72,11 +80,24 @@ function Dots({
   );
 }
 
-const BOX = "flex h-10 w-[88px] shrink-0 items-center";
+const BOX = "flex h-12 w-[150px] shrink-0 items-center";
 const TONE = {
   team: "border-gold/70 bg-black/45 text-gold",
   enemy: "border-red-400/70 bg-red-950/50 text-red-300",
 };
+
+/** A player's town hall picture, the base number and the player's name. */
+function PlayerLabel({ n, player }: { n: number; player: LivePlayer | null | undefined }): React.ReactElement {
+  return (
+    <>
+      {player?.townHallLevel ? <TownHall level={player.townHallLevel} size={30} /> : null}
+      <span className="min-w-0 leading-tight">
+        <span className="block">#{n}</span>
+        {player && <span className="block truncate text-[10px] font-semibold text-white/85">{player.name}</span>}
+      </span>
+    </>
+  );
+}
 
 function BaseBox({
   tone,
@@ -89,8 +110,8 @@ function BaseBox({
 }): React.ReactElement {
   return (
     <div
-      className={`${BOX} justify-center rounded-lg border-2 ${TONE[tone]} ${
-        empty ? "border-dashed text-sm font-semibold opacity-70" : "text-base font-extrabold"
+      className={`${BOX} gap-2 rounded-lg border-2 px-2 ${TONE[tone]} ${
+        empty ? "justify-center border-dashed text-sm font-semibold opacity-70" : "justify-start text-base font-extrabold"
       }`}
       style={empty ? SOFT : OUTLINE}
     >
@@ -99,11 +120,48 @@ function BaseBox({
   );
 }
 
+const REVIEW_CARD: Record<string, string> = {
+  good: "border-green-500 bg-green-950/40",
+  bad: "border-red-500 bg-red-950/40",
+  offTarget: "border-red-500 bg-red-950/40",
+  missed: "border-red-500 bg-red-950/40",
+};
+
+/** The one-line verdict at the bottom of a slot. */
+function ReviewLine({ review, needed }: { review: SlotReview; needed: number }): React.ReactElement | null {
+  const stars = review.stars ?? 0;
+  switch (review.status) {
+    case "good":
+      return <p className="mt-2 text-[11px] font-bold text-green-300" style={SOFT}>✓ {stars}★ on #{review.attackedBase} — as planned</p>;
+    case "bad":
+      return (
+        <p className="mt-2 text-[11px] font-bold text-red-300" style={SOFT}>
+          ✗ Only {stars}★ on #{review.attackedBase} (needed {needed}★) — review this slot
+        </p>
+      );
+    case "offTarget":
+      return (
+        <p className="mt-2 text-[11px] font-bold text-red-300" style={SOFT}>
+          ✗ Attacked #{review.attackedBase} instead · {stars}★ — rule break
+        </p>
+      );
+    case "missed":
+      return <p className="mt-2 text-[11px] font-bold text-red-300" style={SOFT}>✗ Didn't attack — missed</p>;
+    case "pending":
+      return <p className="mt-2 text-[11px] text-white/50">Waiting for the attack…</p>;
+    default:
+      return null;
+  }
+}
+
 export default function SlotCard({
   slot,
   isActive,
   isArmed,
   error,
+  teamPlayer,
+  enemyPlayers,
+  review,
   onSelect,
   onSetStars,
   onClear,
@@ -123,10 +181,10 @@ export default function SlotCard({
           key: `b${n}`,
           node: (
             <div
-              className={`${BOX} justify-between rounded-lg border-2 pl-3 pr-1.5 text-base font-extrabold ${TONE.enemy}`}
+              className={`${BOX} justify-between gap-1.5 rounded-lg border-2 pl-2 pr-1.5 text-base font-extrabold ${TONE.enemy}`}
               style={OUTLINE}
             >
-              #{n}
+              <PlayerLabel n={n} player={enemyPlayers.get(n)} />
               <button
                 type="button"
                 title={`Remove base #${n} from this slot's pool`}
@@ -169,22 +227,28 @@ export default function SlotCard({
           key: "single",
           node: (
             <BaseBox tone="enemy" empty={slot.enemyBaseNumber === null}>
-              {slot.enemyBaseNumber !== null ? `#${slot.enemyBaseNumber}` : "select"}
+              {slot.enemyBaseNumber !== null ? <PlayerLabel n={slot.enemyBaseNumber} player={enemyPlayers.get(slot.enemyBaseNumber)} /> : "select"}
             </BaseBox>
           ),
         },
       ];
 
+  // With live data the colour tells how the attack went (green = as planned, red = review). Without it, green just means "filled in".
+  const verdict = review ? REVIEW_CARD[review.status] : undefined;
   const cardState = isActive
-    ? "border-gold shadow-[0_0_0_2px_rgba(236,193,90,0.35),0_12px_26px_rgba(0,0,0,0.5)]"
-    : isFilled
-      ? "border-green-500/60 hover:border-green-400"
-      : "border-line hover:border-gold/60";
+    ? `border-gold shadow-[0_0_0_2px_rgba(236,193,90,0.35),0_12px_26px_rgba(0,0,0,0.5)] ${verdict ? verdict.split(" ")[1] : ""}`
+    : verdict
+      ? verdict
+      : review
+        ? "border-line hover:border-gold/60"
+        : isFilled
+          ? "border-green-500/60 hover:border-green-400"
+          : "border-line hover:border-gold/60";
 
   return (
     <div
       onClick={onSelect}
-      className={`flex cursor-pointer flex-col rounded-xl border-2 bg-black/55 p-3.5 shadow-xl backdrop-blur-sm transition ${cardState}`}
+      className={`flex cursor-pointer flex-col rounded-xl border-2 ${verdict ? "" : "bg-black/55"} p-3.5 shadow-xl backdrop-blur-sm transition ${cardState}`}
     >
       {/* header */}
       <div className="flex items-center justify-between gap-2">
@@ -233,7 +297,7 @@ export default function SlotCard({
       {/* team base  ·····  enemy base(s) */}
       <div className="flex flex-1 items-center py-3">
         <BaseBox tone="team" empty={slot.teamBaseNumber === null}>
-          {slot.teamBaseNumber !== null ? `#${slot.teamBaseNumber}` : "select"}
+          {slot.teamBaseNumber !== null ? <PlayerLabel n={slot.teamBaseNumber} player={teamPlayer} /> : "select"}
         </BaseBox>
 
         {/* stem from the team base */}
@@ -241,9 +305,9 @@ export default function SlotCard({
 
         {/* enemy column: one row for a normal slot, a fork of rows for a multi-target slot */}
         <div className="relative flex min-w-0 flex-1 flex-col gap-2">
-          {rows.length > 1 && <Dots orientation="v" active={isActive} className="absolute bottom-5 left-0 top-5 -translate-x-1/2" />}
+          {rows.length > 1 && <Dots orientation="v" active={isActive} className="absolute bottom-6 left-0 top-6 -translate-x-1/2" />}
           {rows.map((row) => (
-            <div key={row.key} className="flex h-10 items-center">
+            <div key={row.key} className="flex h-12 items-center">
               <Dots orientation="h" active={isActive} className="min-w-3 flex-1" />
               {row.node}
             </div>
@@ -283,6 +347,13 @@ export default function SlotCard({
           })}
         </div>
       </div>
+
+      {review && <ReviewLine review={review} needed={slot.starsNeeded} />}
+      {review?.takenBy && (
+        <p className="mt-1 text-[11px] font-bold text-amber-300" style={SOFT}>
+          ⚠ This target was attacked by {review.takenBy} — give this player a new base
+        </p>
+      )}
 
       {error ? (
         <p className="mt-2 text-[11px] font-semibold text-red-300" style={SOFT}>

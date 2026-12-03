@@ -25,6 +25,8 @@ export interface MessagePreset {
   name: string;
   text: string;
   ruleId: string;
+  /** How many players are tagged in one clan chat message (1-5). */
+  perMessage: number;
 }
 
 /** Every measure the clan health card can use (the server sends a value for each). */
@@ -44,16 +46,32 @@ export interface ClanSettings {
 
 export const SETTINGS_KEY = "clan-settings-v1";
 
+// Clan chat takes 128 characters INCLUDING the @tags, and up to 5 tags per message, so the defaults are short.
 const DEFAULT_PRESET_DATA: { type: MessageType; kind: MessageKind; ruleId: string; text: string }[] = [
-  { type: "warning", kind: "war", ruleId: "any", text: "{clan} war warning: {players} broke the war rules. Please follow the rules next war. Repeat breaks can cost you your spot." },
-  { type: "warning", kind: "cwl", ruleId: "missed-attack", text: "{clan} CWL warning: stick to your assigned base and attack on time. Missed or off-plan attacks cost the whole clan. Repeat offenders will be benched." },
-  { type: "warning", kind: "capital", ruleId: "any", text: "{clan} Capital warning: {players} left raid attacks unused. Use all your attacks every weekend. Repeat misses can lead to a demotion or kick." },
-  { type: "warning", kind: "other", ruleId: "manual", text: "{clan} warning: please follow the clan rules. Repeated rule breaks will lead to demotion or removal." },
-  { type: "reminder", kind: "war", ruleId: "attacks-left", text: "{clan} war reminder: {players} still have attacks left. Please attack before the war ends!" },
-  { type: "reminder", kind: "cwl", ruleId: "attacks-left", text: "{clan} CWL reminder: today's attacks are open. Use them before the day ends and stick to your assigned base!" },
-  { type: "reminder", kind: "capital", ruleId: "attacks-left", text: "Raid weekend reminder — still have attacks left: {players}. Please use them before it ends!" },
-  { type: "reminder", kind: "other", ruleId: "manual", text: "{clan} reminder: please check the clan rules and announcements." },
+  { type: "warning", kind: "war", ruleId: "any", text: "War rule broken: {players} Please follow the war rules." },
+  { type: "warning", kind: "cwl", ruleId: "any", text: "CWL rule broken: {players} Follow the CWL rules." },
+  { type: "warning", kind: "capital", ruleId: "any", text: "Raid attacks unused: {players} Please use them." },
+  { type: "warning", kind: "other", ruleId: "manual", text: "{clan} warning: please follow the clan rules." },
+  { type: "reminder", kind: "war", ruleId: "attacks-left", text: "War reminder: {players} use your attacks!" },
+  { type: "reminder", kind: "cwl", ruleId: "attacks-left", text: "CWL reminder: {players} attack before the day ends!" },
+  { type: "reminder", kind: "capital", ruleId: "attacks-left", text: "Raid reminder: {players} use your raid attacks!" },
+  { type: "reminder", kind: "other", ruleId: "manual", text: "Reminder: please check the clan rules." },
 ];
+
+/** The longer default texts of earlier versions. A saved default that is still one of these is switched to the new short one. */
+const OLD_DEFAULT_TEXTS = new Set<string>([
+  "{clan} war warning: {players} broke the war rules. Please follow the rules next war. Repeat breaks can cost you your spot.",
+  "{clan} CWL warning: stick to your assigned base and attack on time. Missed or off-plan attacks cost the whole clan. Repeat offenders will be benched.",
+  "{clan} CWL warning: {players} attacked a base that wasn't assigned. Stick to your assigned target. Off-plan attacks cost the whole clan. Repeat offenders will be benched.",
+  "{clan} CWL warning: {players} broke the CWL rules (attack only your assigned target, and always use your attack). Repeat offenders will be benched.",
+  "{clan} Capital warning: {players} left raid attacks unused. Use all your attacks every weekend. Repeat misses can lead to a demotion or kick.",
+  "{clan} warning: please follow the clan rules. Repeated rule breaks will lead to demotion or removal.",
+  "{clan} war reminder: {players} still have attacks left. Please attack before the war ends!",
+  "{clan} CWL reminder: today's attacks are open. Use them before the day ends and stick to your assigned base!",
+  "{clan} CWL reminder: {players} still haven't attacked. Use your attack before the day ends and stick to your assigned base!",
+  "Raid weekend reminder — still have attacks left: {players}. Please use them before it ends!",
+  "{clan} reminder: please check the clan rules and announcements.",
+]);
 
 export const defaultPresetId = (type: MessageType, kind: MessageKind): string => `default-${type}-${kind}`;
 export const isDefaultPreset = (p: Pick<MessagePreset, "id">): boolean => p.id.startsWith("default-");
@@ -65,6 +83,7 @@ export const DEFAULT_PRESETS: MessagePreset[] = DEFAULT_PRESET_DATA.map((d) => (
   name: "Default",
   text: d.text,
   ruleId: d.ruleId,
+  perMessage: 5,
 }));
 
 export const DEFAULT_SETTINGS: ClanSettings = {
@@ -83,11 +102,14 @@ const KINDS = new Set<string>(MESSAGE_KINDS.map((k) => k.id));
  * versions (one text per place, or the single raid reminder).
  */
 function mergePresets(saved: unknown, oldTexts: { warning?: unknown; reminder?: unknown; raidReminder?: unknown }): MessagePreset[] {
+  const per = (n: unknown): number => (typeof n === "number" && n >= 1 && n <= 5 ? Math.floor(n) : 5);
   const fromSaved: MessagePreset[] = Array.isArray(saved)
-    ? saved.filter((p): p is MessagePreset => {
-        const x = p as Partial<MessagePreset> | null;
-        return !!x && typeof x.id === "string" && typeof x.name === "string" && typeof x.text === "string" && typeof x.ruleId === "string" && (x.type === "warning" || x.type === "reminder") && typeof x.kind === "string" && KINDS.has(x.kind);
-      })
+    ? saved
+        .filter((p): p is MessagePreset => {
+          const x = p as Partial<MessagePreset> | null;
+          return !!x && typeof x.id === "string" && typeof x.name === "string" && typeof x.text === "string" && typeof x.ruleId === "string" && (x.type === "warning" || x.type === "reminder") && typeof x.kind === "string" && KINDS.has(x.kind);
+        })
+        .map((p) => ({ ...p, perMessage: per((p as Partial<MessagePreset>).perMessage) }))
     : [];
 
   const oldText = (type: MessageType, kind: MessageKind): string | null => {
@@ -97,7 +119,11 @@ function mergePresets(saved: unknown, oldTexts: { warning?: unknown; reminder?: 
     return type === "reminder" && kind === "capital" && typeof oldTexts.raidReminder === "string" && oldTexts.raidReminder.trim() ? oldTexts.raidReminder : null;
   };
 
-  const defaults = DEFAULT_PRESETS.map((d) => fromSaved.find((p) => p.id === d.id) ?? { ...d, text: oldText(d.type, d.kind) ?? d.text });
+  const defaults = DEFAULT_PRESETS.map((d) => {
+    const have = fromSaved.find((p) => p.id === d.id);
+    if (!have) return { ...d, text: oldText(d.type, d.kind) ?? d.text };
+    return OLD_DEFAULT_TEXTS.has(have.text) ? { ...have, text: d.text } : have;
+  });
   return [...defaults, ...fromSaved.filter((p) => !isDefaultPreset(p))];
 }
 

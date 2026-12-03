@@ -1,4 +1,6 @@
+// server/src/services/attackTimes.ts
 import { AttackSeen } from "../models/AttackSeen";
+import { ClanMembership } from "../models/ClanMembership";
 import { cocGet, enc, allowedClanTags } from "./clashApi";
 import { mapLeagueGroup, mapWar, type MappedWar } from "./clashMappers";
 import type { RawLeagueGroup, RawWar } from "../types/clash";
@@ -97,14 +99,16 @@ async function currentWarsOf(tag: string): Promise<RawWar[]> {
 let timer: NodeJS.Timeout | null = null;
 
 /**
- * Every few minutes, look at the live war(s) of the clans in ALLOWED_CLAN_TAGS and remember when each attack
- * first showed up. Call once at startup, after the database is connected. Does nothing if ALLOWED_CLAN_TAGS is empty
- * (attacks are then only stamped when somebody opens the War room page).
+ * Every few minutes, look at the live war(s) of every connected clan and remember when each attack first showed up
+ * (the game gives no attack times, and time-based rules like "mirror in the first 12 hours" need them).
+ * Call once at startup, after the database is connected.
  */
 export function startAttackTracker(intervalMs = 4 * 60_000): void {
   if (timer) return;
   const tick = async () => {
-    for (const tag of allowedClanTags()) {
+    // every clan someone has connected on this site, plus any in ALLOWED_CLAN_TAGS
+    const connected: string[] = await ClanMembership.distinct("clanTag");
+    for (const tag of new Set([...connected, ...allowedClanTags()])) {
       for (const raw of await currentWarsOf(tag)) {
         await withAttackTimes(mapWar(raw, tag), tag);
       }

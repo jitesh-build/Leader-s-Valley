@@ -86,10 +86,10 @@ export default function MemberDetail({ member: m, data, note, onNote, onToggleWa
         </div>
 
         {/* ---- clan war ---- */}
-        <Section title="Clan war" aside={<span className="text-[11px] text-muted">last 30 days</span>}>
+        <Section title="Clan war" aside={<span className="text-[11px] text-muted">last 60 days</span>}>
           {!m.war ? (
             <p className="text-xs text-muted">
-              {data.unavailable.includes("war") ? "War data is unavailable — the clan's war log is private." : data.war.warsCount === 0 ? "No finished wars saved yet. Wars are saved when they end." : "Not in any war that ended in the last 30 days."}
+              {data.unavailable.includes("war") ? "War data is unavailable — the clan's war log is private." : data.war.warsCount === 0 ? "No finished wars saved yet. Wars are saved when they end." : "Not in any war that ended in the last 60 days."}
             </p>
           ) : (
             <>
@@ -107,7 +107,7 @@ export default function MemberDetail({ member: m, data, note, onNote, onToggleWa
         </Section>
 
         {/* ---- CWL ---- */}
-        <Section title="Clan War League" aside={<span className="text-[11px] text-muted">last {data.cwl.seasonsCount || 6} seasons</span>}>
+        <Section title="Clan War League" aside={<span className="text-[11px] text-muted">last {data.cwl.seasonsCount || 10} seasons</span>}>
           {m.cwl.seasons.length === 0 ? (
             <p className="text-xs text-muted">No finished CWL seasons saved yet. Rounds are saved while a CWL is played.</p>
           ) : m.cwl.seasonsRegistered === 0 ? (
@@ -125,7 +125,7 @@ export default function MemberDetail({ member: m, data, note, onNote, onToggleWa
         </Section>
 
         {/* ---- capital ---- */}
-        <Section title="Capital raids" aside={<span className="text-[11px] text-muted">last {data.raid.weekendsTracked || 6} weekends</span>}>
+        <Section title="Capital raids" aside={<span className="text-[11px] text-muted">last {data.raid.weekendsTracked || 10} weekends</span>}>
           {data.raid.weekendsTracked === 0 ? (
             <p className="text-xs text-muted">No finished raid weekends yet.</p>
           ) : (

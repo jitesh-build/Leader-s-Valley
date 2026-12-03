@@ -11,7 +11,7 @@ interface Props {
   onOpen: (member: Member) => void;
 }
 
-/** The last 6 raid weekends that ended (the weekend happening now is not included). */
+/** The last 10 raid weekends that ended (the weekend happening now is not included). */
 export default function CapitalTab({ rows, weekendsTracked, onOpen }: Props) {
   const columns: Column<Member>[] = [
     { id: "member", header: "Member", firstSort: "asc", sortValue: (m) => m.name.toLowerCase(), cell: (m) => <MemberCell member={m} /> },

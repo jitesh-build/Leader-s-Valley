@@ -76,7 +76,7 @@ export default function ViolationsPanel({ violations, activeRuleCount, onClose, 
     const names = violations.filter((v) => v.status === "violated" && (preset.ruleId === "any" || v.ruleId === preset.ruleId)).map((v) => v.memberName);
     return [...new Set(names)].sort((a, b) => a.localeCompare(b));
   };
-  const leftNames = attacksLeft.map((a) => `${a.name} (${a.left})`);
+  const leftNames = attacksLeft.map((a) => a.name);
 
   const groups = useMemo(() => {
     const map = new Map<string, Violation[]>();

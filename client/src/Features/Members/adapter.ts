@@ -12,7 +12,7 @@ const avg = (xs: number[], digits = 0): number | null => {
 /** Backend response -> the `Member` rows the Members page draws. Everything here is finished: nothing still running. */
 export function adaptMembers(api: ApiMembersReport): MembersData {
   const members: Member[] = api.members.map((m) => {
-    // ---- clan wars that ended in the last 30 days
+    // ---- clan wars that ended in the last 60 days
     const inWars = api.wars
       .map((w) => ({ w, entry: w.members.find((x) => x.tag === m.tag) }))
       .filter((x): x is { w: (typeof api.wars)[number]; entry: NonNullable<typeof x.entry> } => x.entry !== undefined);
@@ -32,7 +32,7 @@ export function adaptMembers(api: ApiMembersReport): MembersData {
             avgDestruction: avg(warAttacks.map((a) => a.destructionPercentage)),
           };
 
-    // ---- the last CWL seasons that are over
+    // ---- the last 10 CWL seasons that are over
     const seasons: CwlSeasonStats[] = api.cwlSeasons.map((s) => {
       const played = s.rounds.map((r) => r.members.find((x) => x.tag === m.tag)).filter((e): e is NonNullable<typeof e> => e !== undefined);
       const attacks = played.flatMap((e) => e.attacks);
@@ -58,7 +58,7 @@ export function adaptMembers(api: ApiMembersReport): MembersData {
       avgDestruction: avg(allCwlAttacks.map((a) => a.destructionPercentage)),
     };
 
-    // ---- the last raid weekends that ended
+    // ---- the last 10 raid weekends that ended
     const weekends: (RaidWeekendStat | null)[] = api.raids.map((r) => {
       const e = r.members.find((x) => x.tag === m.tag);
       return e ? { startTime: r.startTime, endTime: r.endTime, attacksUsed: e.attacks, attackLimit: e.attackLimit, looted: e.looted } : null;

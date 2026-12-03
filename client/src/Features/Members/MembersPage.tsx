@@ -144,7 +144,7 @@ export default function MembersPage() {
     status = data.unavailable.includes("war")
       ? "War data is unavailable — the clan's war log is private, so wars can't be saved."
       : data.war.warsCount > 0
-        ? `${data.war.warsCount} war${data.war.warsCount === 1 ? "" : "s"} that ended in the last 30 days. The war happening now isn't included.`
+        ? `${data.war.warsCount} war${data.war.warsCount === 1 ? "" : "s"} that ended in the last 60 days. The war happening now isn't included.`
         : "No finished wars saved yet. The game doesn't keep war history, so wars are saved as they end and this fills in over time.";
   } else if (tab === "cwl") {
     status =

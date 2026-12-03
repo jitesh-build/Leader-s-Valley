@@ -163,21 +163,21 @@ export async function loadDonationTotals(clanTag: string): Promise<DonationTotal
     { $match: { clanTag } },
     { $group: { _id: "$playerTag", donated: { $sum: "$donated" }, received: { $sum: "$received" }, since: { $min: "$createdAt" } } },
   ]);
-  const byTag = new Map(rows.map((r) => [r._id, { donated: r.donated, received: r.received }]));
+  const byTag = new Map<string, { donated: number; received: number }>(rows.map((r) => [r._id, { donated: r.donated, received: r.received }]));
   const first = rows.reduce<number | null>((min, r) => (min === null || r.since.getTime() < min ? r.since.getTime() : min), null);
   return { byTag, since: first === null ? null : new Date(first).toISOString() };
 }
 
 const DAY = 86_400_000;
 
-/** Finished regular wars of the last 30 days, newest first. */
+/** Finished regular wars of the last 60 days, newest first. */
 export async function loadRecentWars(clanTag: string, now = Date.now()) {
-  return WarRecord.find({ clanTag, kind: "war", endTime: { $gte: new Date(now - 30 * DAY) } })
+  return WarRecord.find({ clanTag, kind: "war", endTime: { $gte: new Date(now - 60 * DAY) } })
     .sort({ endTime: -1 })
     .lean();
 }
 
-/** The last 6 CWL seasons that are over (the one being played now is left out), newest first. */
+/** The last 10 CWL seasons that are over (the one being played now is left out), newest first. */
 export async function loadFinishedCwlSeasons(clanTag: string, ongoingSeason: string | null) {
   const records = await WarRecord.find({ clanTag, kind: "cwl", ...(ongoingSeason ? { season: { $ne: ongoingSeason } } : {}) })
     .sort({ season: -1, round: 1 })
@@ -189,5 +189,5 @@ export async function loadFinishedCwlSeasons(clanTag: string, ongoingSeason: str
     if (list) list.push(r);
     else bySeason.set(key, [r]);
   }
-  return [...bySeason.entries()].slice(0, 6).map(([season, rounds]) => ({ season, rounds }));
+  return [...bySeason.entries()].slice(0, 10).map(([season, rounds]) => ({ season, rounds }));
 }

@@ -1,3 +1,4 @@
+// server/src/services/clashMappers.ts
 import { normalizeLeagueTier } from "../types/leagues";
 import type {
   RawClan,
@@ -153,13 +154,18 @@ function mapWarClan(c: RawWarClan | undefined) {
     attacks: c?.attacks ?? 0,
     stars: c?.stars ?? 0,
     destructionPercentage: c?.destructionPercentage ?? 0,
+    // Position = place in THIS war's lineup (CWL: the 15 / 30 players who actually fight, not the whole CWL roster
+    // and not the clan rank). Ordered by the game's mapPosition, then numbered 1..n without gaps, so the number
+    // always matches the "base #" in this site's slots even if the game's own numbers skip or repeat.
     members: (c?.members ?? [])
-      .map((m) => ({
+      .map((m, i) => ({ m, i }))
+      .sort((a, b) => (a.m.mapPosition ?? Number.MAX_SAFE_INTEGER) - (b.m.mapPosition ?? Number.MAX_SAFE_INTEGER) || a.i - b.i)
+      .map(({ m }, idx) => ({
         tag: m.tag,
         name: m.name,
         townHallLevel: m.townhallLevel ?? null,
         /** Base number in the war (1 = top). Matches the "base #" in this site's slots. */
-        mapPosition: m.mapPosition,
+        mapPosition: idx + 1,
         attacks: (m.attacks ?? []).map((a) => ({
           defenderTag: a.defenderTag,
           stars: a.stars,
@@ -170,8 +176,7 @@ function mapWarClan(c: RawWarClan | undefined) {
         bestOpponentAttack: m.bestOpponentAttack
           ? { stars: m.bestOpponentAttack.stars, destructionPercentage: m.bestOpponentAttack.destructionPercentage }
           : null,
-      }))
-      .sort((a, b) => a.mapPosition - b.mapPosition),
+      })),
   };
 }
 

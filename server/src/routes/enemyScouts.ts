@@ -1,7 +1,9 @@
+// server/src/routes/enemyScouts.ts
 import { Router } from "express";
 import { Types } from "mongoose";
 import { EnemyScout } from "../models/EnemyScout";
 import { asyncHandler, HttpError } from "../asyncHandler";
+import { warAccess } from "../middleware/warAccess";
 import { emitToWar } from "../socket";
 
 const router = Router();
@@ -16,6 +18,7 @@ function requireObjectId(id: string | undefined, label: string): string {
 // GET /api/wars/:warId/enemy-scouts - expected-star rating for every enemy base
 router.get(
   "/wars/:warId/enemy-scouts",
+  ...warAccess,
   asyncHandler(async (req, res) => {
     const warId = requireObjectId(req.params.warId, "war");
     const scouts = await EnemyScout.find({ warId }).sort({ baseNumber: 1 }).lean();
@@ -26,6 +29,7 @@ router.get(
 // PATCH /api/wars/:warId/enemy-scouts/:baseNumber - set expected stars for one base
 router.patch(
   "/wars/:warId/enemy-scouts/:baseNumber",
+  ...warAccess,
   asyncHandler(async (req, res) => {
     const warId = requireObjectId(req.params.warId, "war");
     const baseNumberRaw = req.params.baseNumber;

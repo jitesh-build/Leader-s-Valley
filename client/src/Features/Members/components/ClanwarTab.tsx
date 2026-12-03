@@ -10,7 +10,7 @@ interface Props {
   onOpen: (member: Member) => void;
 }
 
-/** Clan wars that ended in the last 30 days (the war happening now is not included). */
+/** Clan wars that ended in the last 60 days (the war happening now is not included). */
 export default function ClanWarTab({ rows, onOpen }: Props) {
   const columns: Column<Member>[] = [
     { id: "member", header: "Member", firstSort: "asc", sortValue: (m) => m.name.toLowerCase(), cell: (m) => <MemberCell member={m} /> },

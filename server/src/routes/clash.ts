@@ -159,19 +159,20 @@ router.get(
   })
 );
 
-// GET /api/clash/clans/:tag/capital?limit=6 - capital hall, districts, capital league, recent raid weekends (newest first)
+// GET /api/clash/clans/:tag/capital?limit=8 - capital hall, districts, capital league, recent raid weekends (newest first).
+// The newest entry can be the weekend that is still running, so ask for more than you want to show.
 router.get(
   "/clans/:tag/capital",
   asyncHandler(async (req, res) => {
     const tag = clanTagOf(req);
-    const limit = Math.min(Math.max(Number(req.query.limit) || 6, 1), 10);
+    const limit = Math.min(Math.max(Number(req.query.limit) || 8, 1), 20);
     const [clan, seasons] = await Promise.all([getClan(tag), getRaidSeasons(tag, limit)]);
     res.json(mapCapital(clan, seasons));
   })
 );
 
 // GET /api/clash/clans/:tag/members-report - everything the Members page needs in ONE request:
-// the roster, the last 30 days of finished wars, the last 6 finished CWL seasons, the last 6 ended raid weekends
+// the roster, the last 60 days of finished wars, the last 10 finished CWL seasons, the last 10 ended raid weekends
 // and donation totals. Nothing that is still running is included. Failed parts go in `unavailable`.
 router.get(
   "/clans/:tag/members-report",
@@ -179,7 +180,7 @@ router.get(
     const tag = clanTagOf(req);
     const clan = await getClan(tag);
     const [raids, war, group, goldPass] = await Promise.allSettled([
-      getRaidSeasons(tag, 7),
+      getRaidSeasons(tag, 12), // 10 ended weekends + the one that may still be running (+ 1 spare)
       cocGet<RawWar>(`/clans/${enc(tag)}/currentwar`, TTL.war),
       getLeagueGroup(tag),
       cocGet<RawGoldPass>("/goldpass/seasons/current", TTL.goldPass),

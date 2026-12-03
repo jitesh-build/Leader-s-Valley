@@ -14,6 +14,8 @@ import authRouter from "./routes/auth";
 import accountDataRouter from "./routes/accountData";
 import accountClanRouter from "./routes/accountClan";
 import { startHistoryRecorder } from "./services/clanHistory";
+import { startCwlMaintenance } from "./services/cwlMaintenance";
+import { startAttackTracker } from "./services/attackTimes";
 import { HttpError } from "./asyncHandler";
 
 dotenv.config();
@@ -76,6 +78,10 @@ async function main(): Promise<void> {
   await connectDB(MONGODB_URI);
   // saves finished wars / CWL rounds / donations of connected clans every 30 minutes, even when nobody has the site open
   startHistoryRecorder();
+  // refreshes CWL rule breakers and deletes CWL wars 12 hours after their battle day ended
+  startCwlMaintenance();
+  // notes when each war attack first shows up, so "first 12 hours" rules still work after the window has passed
+  startAttackTracker();
   httpServer.listen(PORT, () => {
     // eslint-disable-next-line no-console
     console.log(`server is running sucessfully`);

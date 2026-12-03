@@ -27,9 +27,9 @@ export interface SavedWar {
 
 export interface MembersReportInput {
   clan: RawClan;
-  /** Finished regular wars of the last 30 days, newest first. */
+  /** Finished regular wars of the last 60 days, newest first. */
   wars: SavedWar[];
-  /** The last 6 CWL seasons that are over, newest first. */
+  /** The last 10 CWL seasons that are over, newest first. */
   cwlSeasons: { season: string; rounds: SavedWar[] }[];
   /** Capital raid weekends, newest first (the one still running is dropped here). */
   raids: RawRaidSeason[];
@@ -42,9 +42,9 @@ const attacksOf = (m: SavedMember) => (m.attacks ?? []).map((a) => ({ stars: a.s
 /**
  * Everything the Members page needs in one response, ALL of it finished (nothing that is still running):
  *  - the roster with donations (this season, and the total since the server started tracking),
- *  - every regular war that ended in the last 30 days,
- *  - the last 6 Clan War League seasons that are over,
- *  - the last 6 capital raid weekends that ended.
+ *  - every regular war that ended in the last 60 days,
+ *  - the last 10 Clan War League seasons that are over,
+ *  - the last 10 capital raid weekends that ended.
  * The game itself only shows what is happening now, so wars, CWL rounds and donations are saved by the
  * server as they finish (see services/clanHistory.ts) — history builds up from the day the clan is connected.
  */
@@ -92,7 +92,7 @@ export function buildMembersReport(input: MembersReportInput) {
 
   const raids = input.raids
     .filter((r) => r.state === "ended")
-    .slice(0, 6)
+    .slice(0, 10)
     .map((r) => {
       const s = mapRaidSeason(r);
       return { state: s.state, startTime: s.startTime, endTime: s.endTime, totalLoot: s.totalLoot, members: s.members };

@@ -1,5 +1,6 @@
+// client/src/Features/CWL/components/StatsBar.tsx
 import React from "react";
-import type { EnemyScout, Slot, StarCount, War, WarSummary } from "../types";
+import type { Slot, War, WarSummary } from "../types";
 import BasePips, { EnemyBaseOwnership } from "./BasePips";
 import { OUTLINE, SOFT } from "../lib/outline";
 
@@ -7,7 +8,6 @@ interface StatsBarProps {
   war: War;
   summary: WarSummary;
   slots: Slot[];
-  enemyScouts: EnemyScout[];
   activeSlotId: string | null;
   /** slot id currently "armed" to receive the next enemy pip click into its multi-select pool */
   poolAddArmedSlotId: string | null;
@@ -25,7 +25,6 @@ export default function StatsBar({
   war,
   summary,
   slots,
-  enemyScouts,
   activeSlotId,
   poolAddArmedSlotId,
   onPickTeamBase,
@@ -56,9 +55,6 @@ export default function StatsBar({
       getOrCreate(s.enemyBaseNumber).normalSlotId = s._id;
     }
   }
-
-  const starMap = new Map<number, StarCount>();
-  for (const s of enemyScouts) starMap.set(s.baseNumber, s.expectedStars);
 
   const activeSlot = slots.find((s) => s._id === activeSlotId) ?? null;
   // Picking a NEW enemy base is only allowed right now when the active slot
@@ -134,7 +130,6 @@ export default function StatsBar({
             activeSlotId={activeSlotId}
             onPick={onPickEnemyBase}
             onClear={onClearEnemyBase}
-            starMap={starMap}
             enemyPickEnabled={enemyPickEnabled}
           />
           <p className="mt-2 text-[10px] text-white/60" style={SOFT}>

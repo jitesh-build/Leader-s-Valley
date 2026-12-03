@@ -34,7 +34,7 @@ export interface CwlSeasonStats {
   registered: boolean;
 }
 
-/** The last (up to 6) CWL seasons that are over. [SAVED] */
+/** The last (up to 10) CWL seasons that are over. [SAVED] */
 export interface CwlStats {
   /** Newest first. */
   seasons: CwlSeasonStats[];

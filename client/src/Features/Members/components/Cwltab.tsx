@@ -10,7 +10,7 @@ interface Props {
   onOpen: (member: Member) => void;
 }
 
-/** The last 6 Clan War League seasons that are over (the one being played now is not included). */
+/** The last 10 Clan War League seasons that are over (the one being played now is not included). */
 export default function CwlTab({ rows, isBonus, onOpen }: Props) {
   const columns: Column<Member>[] = [
     { id: "member", header: "Member", firstSort: "asc", sortValue: (m) => m.name.toLowerCase(), cell: (m) => <MemberCell member={m} /> },

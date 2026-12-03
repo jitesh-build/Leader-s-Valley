@@ -1,13 +1,13 @@
+// client/src/Features/CWL/hooks/useWarBoard.ts
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { socket } from "../lib/socket";
-import type { EnemyScout, Slot, StarCount, War, WarSummary } from "../types";
+import type { Slot, StarCount, War, WarSummary } from "../types";
 
 interface WarBoardState {
   war: War | null;
   summary: WarSummary | null;
   slots: Slot[];
-  enemyScouts: EnemyScout[];
   loading: boolean;
   error: string | null;
 }
@@ -58,13 +58,11 @@ export function useWarBoard(
   addEnemyBase: (slotId: string, baseNumber: number) => Promise<{ error: string | null; slots: Slot[] }>;
   removeEnemyBase: (slotId: string, baseNumber: number) => Promise<{ error: string | null; slots: Slot[] }>;
   autoFillRemaining: () => Promise<{ error: string | null; filledCount: number }>;
-  updateEnemyScout: (baseNumber: number, expectedStars: StarCount) => Promise<string | null>;
 } {
   const [state, setState] = useState<WarBoardState>({
     war: null,
     summary: null,
     slots: [],
-    enemyScouts: [],
     loading: false,
     error: null,
   });
@@ -73,14 +71,12 @@ export function useWarBoard(
   // can read/merge the *current* slots/scouts synchronously, without
   // waiting on a React re-render.
   const slotsRef = useRef<Slot[]>([]);
-  const enemyScoutsRef = useRef<EnemyScout[]>([]);
   const warRef = useRef<War | null>(null);
 
   useEffect(() => {
     slotsRef.current = state.slots;
-    enemyScoutsRef.current = state.enemyScouts;
     warRef.current = state.war;
-  }, [state.slots, state.enemyScouts, state.war]);
+  }, [state.slots, state.war]);
 
   // The caller (App) passes an inline callback that's a new function
   // reference on every render. Stash it in a ref so the socket-subscription
@@ -95,18 +91,13 @@ export function useWarBoard(
 
   const refetch = useCallback(async () => {
     if (!warId) {
-      setState({ war: null, summary: null, slots: [], enemyScouts: [], loading: false, error: null });
+      setState({ war: null, summary: null, slots: [], loading: false, error: null });
       return;
     }
     setState((prev) => ({ ...prev, loading: true, error: null }));
     try {
-      const [war, summary, slots, enemyScouts] = await Promise.all([
-        api.getWar(warId),
-        api.getWarSummary(warId),
-        api.listSlots(warId),
-        api.listEnemyScouts(warId),
-      ]);
-      setState({ war, summary, slots, enemyScouts, loading: false, error: null });
+      const [war, summary, slots] = await Promise.all([api.getWar(warId), api.getWarSummary(warId), api.listSlots(warId)]);
+      setState({ war, summary, slots, loading: false, error: null });
     } catch (err) {
       const message = err instanceof ApiError ? err.message : "Failed to load war data";
       setState((prev) => ({ ...prev, loading: false, error: message }));
@@ -143,14 +134,6 @@ export function useWarBoard(
       });
     };
 
-    const handleScoutUpdated = (incoming: EnemyScout) => {
-      setState((prev) => {
-        const newScouts = prev.enemyScouts.map((s) => (s.baseNumber === incoming.baseNumber ? incoming : s));
-        enemyScoutsRef.current = newScouts;
-        return { ...prev, enemyScouts: newScouts };
-      });
-    };
-
     const handleWarUpdated = (incoming: War) => {
       if (incoming._id !== warId) return;
       setState((prev) => ({ ...prev, war: incoming }));
@@ -165,7 +148,6 @@ export function useWarBoard(
     // socket needs to rejoin explicitly.
     socket.on("connect", join);
     socket.on("slot:updated", handleSlotUpdated);
-    socket.on("scout:updated", handleScoutUpdated);
     socket.on("war:updated", handleWarUpdated);
     socket.on("war:deleted", handleWarDeleted);
 
@@ -173,7 +155,6 @@ export function useWarBoard(
       socket.emit("war:leave", warId);
       socket.off("connect", join);
       socket.off("slot:updated", handleSlotUpdated);
-      socket.off("scout:updated", handleScoutUpdated);
       socket.off("war:updated", handleWarUpdated);
       socket.off("war:deleted", handleWarDeleted);
     };
@@ -280,23 +261,5 @@ export function useWarBoard(
     }
   }, [warId]);
 
-  const updateEnemyScout = useCallback(
-    async (baseNumber: number, expectedStars: StarCount): Promise<string | null> => {
-      if (!warId) return "No war selected";
-      try {
-        const updated = await api.updateEnemyScout(warId, baseNumber, expectedStars);
-        const newScouts = enemyScoutsRef.current.map((s) => (s.baseNumber === baseNumber ? updated : s));
-        enemyScoutsRef.current = newScouts;
-        setState((prev) => ({ ...prev, enemyScouts: newScouts, error: null }));
-        return null;
-      } catch (err) {
-        const message = err instanceof ApiError ? err.message : "Failed to update scouting";
-        setState((prev) => ({ ...prev, error: message }));
-        return message;
-      }
-    },
-    [warId]
-  );
-
-  return { state, refetch, updateSlot, addEnemyBase, removeEnemyBase, autoFillRemaining, updateEnemyScout };
+  return { state, refetch, updateSlot, addEnemyBase, removeEnemyBase, autoFillRemaining };
 }

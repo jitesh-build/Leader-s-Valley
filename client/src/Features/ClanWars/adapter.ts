@@ -1,3 +1,4 @@
+// client/src/Features/ClanWars/adapter.ts
 import type { ApiWar, ApiWarSide } from "../../lib/clashApi";
 import type { StarValue, War, WarMember, WarSide, WarState } from "./types";
 
@@ -27,7 +28,10 @@ function adaptSide(s: ApiWarSide): WarSide {
           stars: toStars(a.stars),
           destructionPercentage: a.destructionPercentage,
           order: a.order,
-          // `observedAt` (when the attack happened) is not provided by the official API
+          // The game gives no attack times, so the SERVER notes when it first saw each attack (observedAt).
+          // Time-based rules ("first 12 hours") need it: without it, every attack looks "time unknown" and
+          // stops being checked once the window has passed.
+          ...(a.observedAt ? { observedAt: a.observedAt } : {}),
         })),
       })
     ),

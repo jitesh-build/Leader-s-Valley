@@ -1,8 +1,13 @@
+// client/src/Features/CWL/CWLbaseAssigner.tsx
 import React, { useCallback, useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
+import { useClanTag } from "../../lib/useClanTag";
 import { api, ApiError } from "./api/client";
-import type { StarCount, War, WarMode } from "./types";
+import type { StarCount, War, WarMode, WarSuggestion } from "./types";
 import { useWarBoard } from "./hooks/useWarBoard";
+import { useCwlLive, useCwlRules, useRuleBreakers } from "./hooks/useCwlLive";
+import ClanTagForm from "../ClanWars/components/ClanTagForm";
+import RuleBreakersPanel from "./components/RuleBreakersPanel";
 import { socket } from "./lib/socket";
 import { OUTLINE, SOFT } from "./lib/outline";
 import { BTN_DARK, BTN_RED } from "./lib/gameStyles";
@@ -11,8 +16,7 @@ import type { LeagueId } from "./lib/leagues";
 import ArenaBackground from "./components/ArenaBackground";
 import StatsBar from "./components/StatsBar";
 import SlotBoard from "./components/SlotBoard";
-import EnemyScoutPanel from "./components/EnemyScoutPanel";
-import ScoutToggleButton from "./components/ScoutToggleButton";
+import RulesToggleButton from "./components/RulesToggleButton";
 import CreateWarForm from "./components/CreateWarForm";
 
 // Height of the icy strips at the top / bottom of the arena. The page content is padded by the
@@ -21,6 +25,10 @@ const ARENA_TOP = 90;
 const ARENA_BOTTOM = 110;
 
 export default function CWLbaseAssigner(): React.ReactElement {
+  const { clanTag } = useClanTag();
+  const [suggestion, setSuggestion] = useState<WarSuggestion | null>(null);
+  const [suggestionLoading, setSuggestionLoading] = useState(false);
+  const [showDismissed, setShowDismissed] = useState(false);
   const [wars, setWars] = useState<War[]>([]);
   const [warsLoading, setWarsLoading] = useState(true);
   const [warsError, setWarsError] = useState<string | null>(null);
@@ -32,17 +40,21 @@ export default function CWLbaseAssigner(): React.ReactElement {
   // next enemy-base pip click as a new pool entry (see the slot card's
   // "+ new" dashed button).
   const [poolAddArmedSlotId, setPoolAddArmedSlotId] = useState<string | null>(null);
-  // Enemy scouting sidebar (toggle button pinned to the right edge).
-  const [showScout, setShowScout] = useState(false);
+  // Rules + rule breakers sidebar (toggle button pinned to the right edge).
+  const [showRulesPanel, setShowRulesPanel] = useState(false);
   // League currently picked inside the "new war" form — switches the page background live.
   // null = nothing picked yet, which shows the default background.
   const [previewLeague, setPreviewLeague] = useState<LeagueId | null>(null);
 
   async function refetchWars(): Promise<void> {
+    if (!clanTag) {
+      setWarsLoading(false);
+      return;
+    }
     setWarsLoading(true);
     setWarsError(null);
     try {
-      const list = await api.listWars();
+      const list = await api.listWars(clanTag);
       setWars(list);
       if (list.length === 0) {
         setShowCreate(true);
@@ -58,15 +70,38 @@ export default function CWLbaseAssigner(): React.ReactElement {
   }
 
   useEffect(() => {
+    setSelectedWarId(null);
     void refetchWars();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [clanTag]);
+
+  // The "new war" form fills itself in from the live CWL (league, war size, month + round).
+  useEffect(() => {
+    if (!showCreate || !clanTag) return;
+    let cancelled = false;
+    setSuggestion(null);
+    setSuggestionLoading(true);
+    api
+      .getSuggestion(clanTag)
+      .then((s) => {
+        if (!cancelled) setSuggestion(s);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setSuggestionLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showCreate, clanTag]);
 
   // Keep the war picker in sync when *any* connected client creates, renames,
   // or deletes a war — the "wars:list" room is joined automatically by every
   // socket connection server-side, no explicit join needed here.
   useEffect(() => {
-    const handleWarsChanged = () => {
+    // These events go to everyone, but only carry the clan they are about — ignore other clans'.
+    const handleWarsChanged = (payload?: { clanTag?: string }) => {
+      if (payload?.clanTag && clanTag && payload.clanTag !== clanTag) return;
       void refetchWars();
     };
     socket.on("war:created", handleWarsChanged);
@@ -78,7 +113,7 @@ export default function CWLbaseAssigner(): React.ReactElement {
       socket.off("war:deleted", handleWarsChanged);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [clanTag]);
 
   // If someone else deletes the war we're currently looking at, drop back to
   // the picker instead of leaving the board stuck on now-nonexistent data.
@@ -88,10 +123,16 @@ export default function CWLbaseAssigner(): React.ReactElement {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const { state, updateSlot, addEnemyBase, removeEnemyBase, autoFillRemaining, updateEnemyScout } = useWarBoard(
+  const { state, updateSlot, addEnemyBase, removeEnemyBase, autoFillRemaining } = useWarBoard(
     selectedWarId,
     handleActiveWarDeletedRemotely
   );
+
+  // Live data from the game for the selected war. It reloads when the slots change, so the green / red review follows edits.
+  const slotsKey = state.slots.map((s) => `${s._id}:${s.teamBaseNumber}:${s.enemyBaseNumber}:${s.enemyBaseNumbers.join(".")}:${s.starsNeeded}:${s.isMultiSelect ? 1 : 0}`).join("|");
+  const { live, version: liveVersion } = useCwlLive(selectedWarId, slotsKey);
+  const ruleBreakers = useRuleBreakers(clanTag, liveVersion, showDismissed);
+  const cwlRules = useCwlRules(clanTag);
 
   // Whenever we switch wars, drop any active slot selection.
   useEffect(() => {
@@ -109,18 +150,18 @@ export default function CWLbaseAssigner(): React.ReactElement {
     }
   }, [activeSlotId, poolAddArmedSlotId]);
 
-  // Esc closes the scouting sidebar.
+  // Esc closes the rules sidebar.
   useEffect(() => {
-    if (!showScout) return;
+    if (!showRulesPanel) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setShowScout(false);
+      if (e.key === "Escape") setShowRulesPanel(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [showScout]);
+  }, [showRulesPanel]);
 
-  async function handleCreateWar(input: { name: string; mode: WarMode; size?: number; leagueTier?: string }) {
-    const war = await api.createWar(input);
+  async function handleCreateWar(input: { name: string; mode: WarMode; size?: number; leagueTier?: string; season?: string; round?: number }) {
+    const war = await api.createWar({ ...input, ...(clanTag ? { clanTag } : {}) });
     await refetchWars();
     setSelectedWarId(war._id);
     setShowCreate(false);
@@ -256,37 +297,59 @@ export default function CWLbaseAssigner(): React.ReactElement {
     }
   }
 
-  async function handleSetScoutStars(baseNumber: number, stars: StarCount): Promise<void> {
-    await updateEnemyScout(baseNumber, stars);
-  }
-
   // Create form open -> background follows the league being picked (default background until one is picked).
   // Otherwise -> background of the selected war's league.
   const theme = showCreate ? themeForLeague(previewLeague) : getLeagueTheme(state.war?.leagueTier);
 
   const boardReady = !showCreate && !warsLoading && !warsError && state.war && state.summary;
 
+  // The CWL page works on your connected clan's live data.
+  if (!clanTag) {
+    return (
+      <ArenaBackground theme={getLeagueTheme(null)} height="100%" topZoneHeight={ARENA_TOP} bottomZoneHeight={ARENA_BOTTOM}>
+        <div className="relative px-6 sm:px-12" style={{ paddingTop: ARENA_TOP - 40, paddingBottom: ARENA_BOTTOM }}>
+          <ClanTagForm onSave={() => undefined} />
+        </div>
+      </ArenaBackground>
+    );
+  }
+
   return (
     // `height="100%"` = at least as tall as the page area; the arena then grows with the content,
     // so the background always matches the height of the page (no fixed 2400px any more).
     <ArenaBackground theme={theme} height="100%" topZoneHeight={ARENA_TOP} bottomZoneHeight={ARENA_BOTTOM}>
       <div className="relative px-6 sm:px-12" style={{ paddingTop: ARENA_TOP - 80, paddingBottom: ARENA_BOTTOM - 25 }}>
-        {/* Scouting sidebar + its toggle button: pinned to the middle-right of the screen while you scroll.
+        {/* Rules sidebar + its toggle button: pinned to the middle-right of the screen while you scroll.
             Sits at the full page width (outside the centered column) so the button hugs the right edge. */}
         {boardReady && state.war && (
           <div className="pointer-events-none sticky top-1/2 z-30 h-0">
             <div className="absolute -right-10 top-0 flex -translate-y-1/2 items-center gap-2">
-              {showScout && (
-                <div className="pointer-events-auto">
-                  <EnemyScoutPanel
-                    size={state.war.size}
-                    enemyScouts={state.enemyScouts}
-                    onSetStars={(n, stars) => void handleSetScoutStars(n, stars)}
-                    onClose={() => setShowScout(false)}
+              {showRulesPanel && (
+                <div className="pointer-events-auto max-h-[80vh] w-[min(480px,calc(100vw-7rem))] overflow-y-auto rounded-xl shadow-2xl">
+                  <RuleBreakersPanel
+                    breakers={ruleBreakers.breakers}
+                    canDismiss={ruleBreakers.canDismiss}
+                    showDismissed={showDismissed}
+                    onToggleDismissed={() => setShowDismissed((v) => !v)}
+                    onDismiss={ruleBreakers.dismiss}
+                    onRestore={ruleBreakers.restore}
+                    live={live}
+                    rules={cwlRules.rules}
+                    onSaveRules={cwlRules.save}
+                    onAddManual={async (input) => {
+                      if (!selectedWarId) return "Choose a war first";
+                      try {
+                        await api.addManualBreaker(selectedWarId, input);
+                        ruleBreakers.reload();
+                        return null;
+                      } catch (err) {
+                        return err instanceof Error ? err.message : "Couldn't add";
+                      }
+                    }}
                   />
                 </div>
               )}
-              <ScoutToggleButton open={showScout} onClick={() => setShowScout((v) => !v)} />
+              <RulesToggleButton open={showRulesPanel} count={ruleBreakers.breakers.filter((b) => !b.dismissed).length} onClick={() => setShowRulesPanel((v) => !v)} />
             </div>
           </div>
         )}
@@ -300,7 +363,7 @@ export default function CWLbaseAssigner(): React.ReactElement {
               Base assigner
             </h1>
             <p className="mt-3 text-sm text-white/90" style={SOFT}>
-              Pair your bases with enemy targets and scout the enemy's weak spots.
+              Pair your bases with enemy targets and keep an eye on the CWL rules.
             </p>
           </div>
 
@@ -348,7 +411,7 @@ export default function CWLbaseAssigner(): React.ReactElement {
             </p>
           ) : warsError ? (
             <div className="mx-auto max-w-xl rounded-xl border-2 border-red-900/70 bg-black/65 p-4 text-center text-red-300 backdrop-blur-sm">
-              {warsError}. Is the API server running on port 4000?
+              {warsError}
             </div>
           ) : showCreate ? (
             <CreateWarForm
@@ -358,6 +421,8 @@ export default function CWLbaseAssigner(): React.ReactElement {
                 setShowCreate(wars.length === 0);
               }}
               onLeagueChange={setPreviewLeague}
+              suggestion={suggestion}
+              suggestionLoading={suggestionLoading}
             />
           ) : state.war && state.summary ? (
             <>
@@ -367,7 +432,6 @@ export default function CWLbaseAssigner(): React.ReactElement {
                   war={state.war}
                   summary={state.summary}
                   slots={state.slots}
-                  enemyScouts={state.enemyScouts}
                   activeSlotId={activeSlotId}
                   poolAddArmedSlotId={poolAddArmedSlotId}
                   onPickTeamBase={(n) => void assignActiveSlot("teamBaseNumber", n)}
@@ -382,6 +446,24 @@ export default function CWLbaseAssigner(): React.ReactElement {
                   {state.error}
                 </div>
               ) : null}
+
+              {/* Which round this is, and when it is cleared away */}
+              <div className="rounded-xl border-2 border-line bg-black/55 px-4 py-3 text-xs text-white/80 backdrop-blur-sm">
+                {live && live.linked ? (
+                  <>
+                    <strong className="text-white">Round {live.round}</strong> vs <strong className="text-white">{live.opponent.name ?? "opponent"}</strong> ·{" "}
+                    {live.state === "preparation" ? "preparation day" : live.state === "inWar" ? "battle day" : "war ended"}
+                    {live.endTime && live.state !== "warEnded" ? ` · battle day ends ${new Date(live.endTime).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : ""}
+                    {state.war.battleEndTime
+                      ? ` · this war is cleared ${new Date(new Date(state.war.battleEndTime).getTime() + 12 * 3_600_000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })} (12 hours after battle day). Rule breakers are kept.`
+                      : ""}
+                  </>
+                ) : live && !live.linked ? (
+                  live.reason
+                ) : (
+                  "Loading live data…"
+                )}
+              </div>
 
               <SlotBoard
                 slots={state.slots}
@@ -403,6 +485,7 @@ export default function CWLbaseAssigner(): React.ReactElement {
                 onRemoveEnemyBase={(id, n) => void handleRemoveEnemyBaseChip(id, n)}
                 onAutoFillRemaining={() => void handleAutoFillRemaining()}
                 errorBySlotId={slotErrors}
+                live={live}
               />
             </>
           ) : (

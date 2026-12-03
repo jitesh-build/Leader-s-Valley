@@ -1,6 +1,8 @@
+// client/src/Features/CWL/components/SlotBoard.tsx
+
 import React, { useMemo, useState } from "react";
 import { Star } from "lucide-react";
-import type { Slot, StarCount } from "../types";
+import type { LiveData, LivePlayer, Slot, StarCount } from "../types";
 import SlotCard from "./SlotCard";
 import { OUTLINE, SOFT } from "../lib/outline";
 import { BTN_BEIGE, PANEL } from "../lib/gameStyles";
@@ -18,6 +20,8 @@ interface SlotBoardProps {
   onRemoveEnemyBase: (id: string, baseNumber: number) => void;
   onAutoFillRemaining: () => void;
   errorBySlotId: Record<string, string>;
+  /** Live data from the game: gives each slot its players, town halls and green / red review. */
+  live: LiveData | null;
 }
 
 type SortMode = "index" | "asc" | "desc";
@@ -40,6 +44,7 @@ export default function SlotBoard({
   onRemoveEnemyBase,
   onAutoFillRemaining,
   errorBySlotId,
+  live,
 }: SlotBoardProps): React.ReactElement {
   const canAutoFill = slots.some((s) => s.teamBaseNumber === null);
   const [sortMode, setSortMode] = useState<SortMode>("index");
@@ -60,6 +65,14 @@ export default function SlotBoard({
     });
   }, [slots, sortMode]);
 
+  // players by base number, and the review of every slot
+  const linked = live && live.linked ? live : null;
+  const usByBase = useMemo(() => new Map<number, LivePlayer>((linked?.us ?? []).map((m) => [m.mapPosition, m])), [linked]);
+  const themByBase = useMemo(() => new Map<number, LivePlayer>((linked?.them ?? []).map((m) => [m.mapPosition, m])), [linked]);
+  const reviewBySlot = useMemo(() => new Map((linked?.reviews ?? []).map((r) => [r.slotId, r])), [linked]);
+  const good = linked ? linked.reviews.filter((r) => r.status === "good").length : 0;
+  const bad = linked ? linked.reviews.filter((r) => r.status === "bad" || r.status === "offTarget" || r.status === "missed").length : 0;
+
   const totalStars = useMemo(() => slots.reduce((sum, s) => sum + s.starsNeeded, 0), [slots]);
   const maxStars = slots.length * 3;
 
@@ -76,6 +89,13 @@ export default function SlotBoard({
               Select a slot, then tap a base in the panel above · tap the crosshair to allow multiple enemy targets
             </p>
           </div>
+
+          {linked && (
+            <div className="flex items-center gap-2 text-xs font-bold" title="How the attacks so far compare with the plan">
+              <span className="rounded-full bg-green-500/20 px-3 py-1 text-green-300">✓ {good} as planned</span>
+              <span className="rounded-full bg-red-500/20 px-3 py-1 text-red-300">✗ {bad} to review</span>
+            </div>
+          )}
 
           <div className="flex items-center gap-2" title="Sum of “stars needed” across all slots">
             <Star size={22} className="fill-gold text-gold" />
@@ -120,6 +140,9 @@ export default function SlotBoard({
             slot={slot}
             isActive={slot._id === activeSlotId}
             isArmed={poolAddArmedSlotId === slot._id}
+            teamPlayer={slot.teamBaseNumber !== null ? (usByBase.get(slot.teamBaseNumber) ?? null) : null}
+            enemyPlayers={themByBase}
+            review={reviewBySlot.get(slot._id) ?? null}
             {...(errorBySlotId[slot._id] !== undefined ? { error: errorBySlotId[slot._id] } : {})}
             onSelect={() => onSelectSlot(slot._id)}
             onSetStars={(stars) => onSetStars(slot._id, stars)}

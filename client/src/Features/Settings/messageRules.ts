@@ -1,14 +1,14 @@
 // client/src/Features/Settings/messageRules.ts
 import type { MessageKind, MessageType } from "./settingsStore";
 
-/** Example names shown in the preview wherever {players} is used. */
-export const SAMPLE_PLAYERS = "Pixel_Pete, Tinker, LittleBob";
+/** Example names shown in the Settings preview wherever {players} is used (the pages use the real players). */
+export const SAMPLE_NAMES = ["Pixel_Pete", "Tinker", "LittleBob", "Raider_Rae", "Maxine"];
 
 /**
- * Where this site knows WHO to name: the Clan War page (rule breakers, attacks left) and Capital Hall
- * (raid attacks). For CWL and Other there is no live list of players, so tag them by hand in clan chat.
+ * Where this site knows WHO to name: the Clan War page (rule breakers, attacks left), the CWL page (rule breakers,
+ * attacks left) and Capital Hall (raid attacks). For Other there is no live list of players, so tag them by hand in clan chat.
  */
-export const PLAYERS_SUPPORTED: Record<MessageKind, boolean> = { war: true, cwl: false, capital: true, other: false };
+export const PLAYERS_SUPPORTED: Record<MessageKind, boolean> = { war: true, cwl: true, capital: true, other: false };
 
 export interface RuleOption {
   id: string;
@@ -28,7 +28,13 @@ export function ruleOptions(type: MessageType, kind: MessageKind, warRules: { id
           { id: "none", label: "No raid activity" },
         ];
       case "cwl":
-        return [{ id: "missed-attack", label: "Missed a CWL attack" }];
+        return [
+          { id: "any", label: "Any CWL rule broken" },
+          { id: "assigned-target", label: "Didn't attack their assigned target" },
+          { id: "use-attack", label: "Didn't use their attack" },
+          { id: "no-repeat-three-star", label: "Attacked a base that was already 3-starred" },
+          { id: "no-hit-down", label: "Hit far below their town hall" },
+        ];
       case "other":
         return [{ id: "manual", label: "Players I choose myself" }];
     }

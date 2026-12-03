@@ -1,8 +1,10 @@
+// server/src/routes/slots.ts
 import { Router } from "express";
 import { Types } from "mongoose";
 import { Slot } from "../models/Slot";
 import { War } from "../models/War";
 import { asyncHandler, HttpError } from "../asyncHandler";
+import { slotAccess, warAccess } from "../middleware/warAccess";
 import { emitToWar } from "../socket";
 
 const router = Router();
@@ -57,6 +59,7 @@ async function assertNotInAnyPool(
 // GET /api/wars/:warId/slots - fixed list of attack slots for a war
 router.get(
   "/wars/:warId/slots",
+  ...warAccess,
   asyncHandler(async (req, res) => {
     const warId = requireObjectId(req.params.warId, "war");
     const slots = await Slot.find({ warId }).sort({ index: 1 }).lean();
@@ -67,6 +70,7 @@ router.get(
 // PATCH /api/slots/:id - assign team base / enemy base / stars needed / multi-select mode
 router.patch(
   "/slots/:id",
+  ...slotAccess,
   asyncHandler(async (req, res) => {
     const id = requireObjectId(req.params.id, "slot");
     const slot = await Slot.findById(id);
@@ -170,6 +174,7 @@ router.patch(
 // POST /api/slots/:id/enemy-bases - add one base to a multi-select slot's pool
 router.post(
   "/slots/:id/enemy-bases",
+  ...slotAccess,
   asyncHandler(async (req, res) => {
     const id = requireObjectId(req.params.id, "slot");
     const slot = await Slot.findById(id);
@@ -201,6 +206,7 @@ router.post(
 // DELETE /api/slots/:id/enemy-bases/:baseNumber - remove one base from the pool
 router.delete(
   "/slots/:id/enemy-bases/:baseNumber",
+  ...slotAccess,
   asyncHandler(async (req, res) => {
     const id = requireObjectId(req.params.id, "slot");
     const slot = await Slot.findById(id);

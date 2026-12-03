@@ -6,6 +6,7 @@ import { asyncHandler, HttpError } from "../asyncHandler";
 import { requireAuth } from "../middleware/requireAuth";
 import { normalizeTag } from "../services/clashApi";
 import { verifyClanMembership } from "../services/clanVerify";
+import { recordClanHistory } from "../services/clanHistory";
 
 /** One clan per account for now. Raise this when accounts can hold several clans/villages. */
 const MAX_CLANS_PER_USER = 1;
@@ -89,6 +90,9 @@ router.post(
     if (replaceExisting === true && otherClans.length > 0) {
       await ClanMembership.deleteMany({ userId, clanTag: { $ne: verified.clanTag } });
     }
+
+    // start saving history now: the current CWL's finished rounds and this season's donations (nothing earlier exists in the game's API)
+    void recordClanHistory(verified.clanTag);
 
     res.status(thisClan ? 200 : 201).json({ clan: toPublicMembership(saved), clans: await clansForUser(userId) });
   })
