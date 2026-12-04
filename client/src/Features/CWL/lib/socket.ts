@@ -1,3 +1,4 @@
+// client/src/Features/CWL/lib/socket.ts
 import { io, Socket } from "socket.io-client";
 
 // Reuse the same VITE_API_URL used for REST calls. Locally that's unset, so
@@ -12,5 +13,7 @@ const SOCKET_URL: string = import.meta.env.VITE_API_URL || "http://localhost:400
 // its own.
 export const socket: Socket = io(SOCKET_URL, {
   autoConnect: true,
+  // send the login cookie with the connection, so the server knows who is on the board (who is working where)
+  withCredentials: true,
   transports: ["websocket", "polling"],
 });

@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { Star } from "lucide-react";
 import type { LiveData, LivePlayer, Slot, StarCount } from "../types";
+import type { PresenceUser } from "../hooks/usePresence";
 import SlotCard from "./SlotCard";
 import { OUTLINE, SOFT } from "../lib/outline";
 import { BTN_BEIGE, PANEL } from "../lib/gameStyles";
@@ -22,6 +23,8 @@ interface SlotBoardProps {
   errorBySlotId: Record<string, string>;
   /** Live data from the game: gives each slot its players, town halls and green / red review. */
   live: LiveData | null;
+  /** slot id -> other people who have that slot selected (shown on the card). */
+  viewersBySlot: ReadonlyMap<string, PresenceUser[]>;
 }
 
 type SortMode = "index" | "asc" | "desc";
@@ -45,6 +48,7 @@ export default function SlotBoard({
   onAutoFillRemaining,
   errorBySlotId,
   live,
+  viewersBySlot,
 }: SlotBoardProps): React.ReactElement {
   const canAutoFill = slots.some((s) => s.teamBaseNumber === null);
   const [sortMode, setSortMode] = useState<SortMode>("index");
@@ -143,6 +147,7 @@ export default function SlotBoard({
             teamPlayer={slot.teamBaseNumber !== null ? (usByBase.get(slot.teamBaseNumber) ?? null) : null}
             enemyPlayers={themByBase}
             review={reviewBySlot.get(slot._id) ?? null}
+            viewers={viewersBySlot.get(slot._id) ?? []}
             {...(errorBySlotId[slot._id] !== undefined ? { error: errorBySlotId[slot._id] } : {})}
             onSelect={() => onSelectSlot(slot._id)}
             onSetStars={(stars) => onSetStars(slot._id, stars)}

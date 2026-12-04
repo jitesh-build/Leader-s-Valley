@@ -2,10 +2,13 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { useClanTag } from "../../lib/useClanTag";
+import { useAuth } from "../../lib/AuthProvider";
 import { api, ApiError } from "./api/client";
 import type { StarCount, War, WarMode, WarSuggestion } from "./types";
 import { useWarBoard } from "./hooks/useWarBoard";
 import { useCwlLive, useCwlRules, useRuleBreakers } from "./hooks/useCwlLive";
+import { usePresence } from "./hooks/usePresence";
+import PresenceBar from "./components/PresenceBar";
 import ClanTagForm from "../ClanWars/components/ClanTagForm";
 import RuleBreakersPanel from "./components/RuleBreakersPanel";
 import { socket } from "./lib/socket";
@@ -26,6 +29,7 @@ const ARENA_BOTTOM = 110;
 
 export default function CWLbaseAssigner(): React.ReactElement {
   const { clanTag } = useClanTag();
+  const { user } = useAuth();
   const [suggestion, setSuggestion] = useState<WarSuggestion | null>(null);
   const [suggestionLoading, setSuggestionLoading] = useState(false);
   const [showDismissed, setShowDismissed] = useState(false);
@@ -128,6 +132,24 @@ export default function CWLbaseAssigner(): React.ReactElement {
     handleActiveWarDeletedRemotely
   );
 
+  // Who else is on this war and which slot each person has selected (shown on the cards, like Google Docs).
+  const presence = usePresence(selectedWarId, activeSlotId, user?.id);
+
+  /** Selecting a slot somebody else is working on asks first, so two people don't edit the same slot by accident. */
+  function confirmSlotFree(id: string): boolean {
+    const holders = presence.othersBySlot.get(id);
+    if (!holders || holders.length === 0) return true;
+    const names = [...new Set(holders.map((h) => h.name))].join(" and ");
+    return confirm(`${names} ${holders.length > 1 ? "are" : "is"} working on this slot right now. Work on it anyway?`);
+  }
+
+  /** Brings a slot into view (used when the board moves you to the next slot by itself). */
+  function scrollSlotIntoView(id: string): void {
+    window.setTimeout(() => {
+      document.querySelector(`[data-slot-id="${id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 80);
+  }
+
   // Live data from the game for the selected war. It reloads when the slots change, so the green / red review follows edits.
   const slotsKey = state.slots.map((s) => `${s._id}:${s.teamBaseNumber}:${s.enemyBaseNumber}:${s.enemyBaseNumbers.join(".")}:${s.starsNeeded}:${s.isMultiSelect ? 1 : 0}`).join("|");
   const { live, version: liveVersion } = useCwlLive(selectedWarId, slotsKey);
@@ -198,8 +220,11 @@ export default function CWLbaseAssigner(): React.ReactElement {
     const justFilled = slots.find((s) => s._id === activeSlotId);
     const isComplete = justFilled && justFilled.teamBaseNumber !== null && justFilled.enemyBaseNumber !== null;
     if (isComplete) {
-      const next = slots.find((s) => s.teamBaseNumber === null && s.enemyBaseNumber === null);
+      // Skip slots another person is working on, so you don't land on top of them.
+      const next = slots.find((s) => s.teamBaseNumber === null && s.enemyBaseNumber === null && !presence.othersBySlot.has(s._id));
       setActiveSlotId(next ? next._id : null);
+      // Keep the new active slot on screen — you only scroll yourself when you choose to.
+      if (next) scrollSlotIntoView(next._id);
     }
   }
 
@@ -276,6 +301,7 @@ export default function CWLbaseAssigner(): React.ReactElement {
   }
 
   function handleArmAddEnemyBase(id: string): void {
+    if (id !== activeSlotId && !confirmSlotFree(id)) return;
     setActiveSlotId(id);
     setPoolAddArmedSlotId(id);
   }
@@ -365,6 +391,7 @@ export default function CWLbaseAssigner(): React.ReactElement {
             <p className="mt-3 text-sm text-white/90" style={SOFT}>
               Pair your bases with enemy targets and keep an eye on the CWL rules.
             </p>
+            {boardReady && <PresenceBar others={presence.others} slots={state.slots} myName={user?.clans.find((c) => c.clanTag === clanTag)?.playerName ?? "You"} />}
           </div>
 
           {wars.length > 0 && (
@@ -469,15 +496,14 @@ export default function CWLbaseAssigner(): React.ReactElement {
                 slots={state.slots}
                 activeSlotId={activeSlotId}
                 poolAddArmedSlotId={poolAddArmedSlotId}
-                onSelectSlot={(id) =>
-                  setActiveSlotId((prev) => {
-                    if (prev === id) {
-                      setPoolAddArmedSlotId(null);
-                      return null;
-                    }
-                    return id;
-                  })
-                }
+                onSelectSlot={(id) => {
+                  if (activeSlotId === id) {
+                    setPoolAddArmedSlotId(null);
+                    setActiveSlotId(null);
+                    return;
+                  }
+                  if (confirmSlotFree(id)) setActiveSlotId(id);
+                }}
                 onSetStars={(id, stars) => void handleSetStars(id, stars)}
                 onClearSlot={(id) => void handleClearSlot(id)}
                 onToggleMultiSelect={(id) => void handleToggleMultiSelect(id)}
@@ -486,6 +512,7 @@ export default function CWLbaseAssigner(): React.ReactElement {
                 onAutoFillRemaining={() => void handleAutoFillRemaining()}
                 errorBySlotId={slotErrors}
                 live={live}
+                viewersBySlot={presence.othersBySlot}
               />
             </>
           ) : (

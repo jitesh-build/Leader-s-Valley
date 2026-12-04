@@ -3,6 +3,7 @@ import React, { type CSSProperties } from "react";
 import { Plus, Star, X } from "lucide-react";
 import { TownHall } from "../../Roles/components/ui";
 import type { LivePlayer, Slot, SlotReview, StarCount } from "../types";
+import type { PresenceUser } from "../hooks/usePresence";
 import { STAR_COUNTS, STAR_TIER_CLASSES } from "../lib/starTiers";
 import { OUTLINE, SOFT } from "../lib/outline";
 
@@ -18,6 +19,8 @@ export interface SlotCardProps {
   enemyPlayers: ReadonlyMap<number, LivePlayer>;
   /** How the attack went compared with the plan. null = no live data for this war. */
   review: SlotReview | null;
+  /** Other people who have this slot selected right now. */
+  viewers: PresenceUser[];
   onSelect: () => void;
   onSetStars: (stars: StarCount) => void;
   onClear: () => void;
@@ -162,6 +165,7 @@ export default function SlotCard({
   teamPlayer,
   enemyPlayers,
   review,
+  viewers,
   onSelect,
   onSetStars,
   onClear,
@@ -247,9 +251,21 @@ export default function SlotCard({
 
   return (
     <div
+      data-slot-id={slot._id}
       onClick={onSelect}
-      className={`flex cursor-pointer flex-col rounded-xl border-2 ${verdict ? "" : "bg-black/55"} p-3.5 shadow-xl backdrop-blur-sm transition ${cardState}`}
+      className={`relative flex scroll-mt-40 scroll-mb-24 cursor-pointer flex-col rounded-xl border-2 ${verdict ? "" : "bg-black/55"} p-3.5 shadow-xl backdrop-blur-sm transition ${cardState}`}
+      // someone else is working here: their colour rings the card (like a cursor in Google Docs)
+      style={viewers[0] ? { boxShadow: `0 0 0 3px ${viewers[0].color}, 0 0 18px ${viewers[0].color}88` } : undefined}
     >
+      {viewers.length > 0 && (
+        <div className="pointer-events-none absolute -top-3 left-3 z-10 flex gap-1">
+          {viewers.map((v) => (
+            <span key={v.socketId} className="rounded px-1.5 py-0.5 text-[10px] font-extrabold text-black shadow" style={{ background: v.color }}>
+              {v.name} is here
+            </span>
+          ))}
+        </div>
+      )}
       {/* header */}
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-2 text-sm font-extrabold text-white" style={OUTLINE}>
