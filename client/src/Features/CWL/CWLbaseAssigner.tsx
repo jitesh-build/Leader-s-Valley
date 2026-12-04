@@ -20,6 +20,11 @@ import ArenaBackground from "./components/ArenaBackground";
 import StatsBar from "./components/StatsBar";
 import SlotBoard from "./components/SlotBoard";
 import RulesToggleButton from "./components/RulesToggleButton";
+import MessageToggleButton from "./components/MessageToggleButton";
+import RoundTimer from "./components/RoundTimer";
+import AssignMessagePanel from "./components/AssignMessagePanel";
+import { useNow } from "./hooks/useNow";
+import { formatDuration } from "./lib/roundClock";
 import CreateWarForm from "./components/CreateWarForm";
 
 // Height of the icy strips at the top / bottom of the arena. The page content is padded by the
@@ -46,6 +51,8 @@ export default function CWLbaseAssigner(): React.ReactElement {
   const [poolAddArmedSlotId, setPoolAddArmedSlotId] = useState<string | null>(null);
   // Rules + rule breakers sidebar (toggle button pinned to the right edge).
   const [showRulesPanel, setShowRulesPanel] = useState(false);
+  // Base assign message sidebar (second button on the right edge; only one sidebar is open at a time).
+  const [showMessagePanel, setShowMessagePanel] = useState(false);
   // League currently picked inside the "new war" form — switches the page background live.
   // null = nothing picked yet, which shows the default background.
   const [previewLeague, setPreviewLeague] = useState<LeagueId | null>(null);
@@ -133,6 +140,8 @@ export default function CWLbaseAssigner(): React.ReactElement {
   );
 
   // Who else is on this war and which slot each person has selected (shown on the cards, like Google Docs).
+  // Coarse clock for the war picker's "time left" labels (the big live countdown ticks inside RoundTimer).
+  const minuteNow = useNow(30_000);
   const presence = usePresence(selectedWarId, activeSlotId, user?.id);
 
   /** Selecting a slot somebody else is working on asks first, so two people don't edit the same slot by accident. */
@@ -174,13 +183,16 @@ export default function CWLbaseAssigner(): React.ReactElement {
 
   // Esc closes the rules sidebar.
   useEffect(() => {
-    if (!showRulesPanel) return;
+    if (!showRulesPanel && !showMessagePanel) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setShowRulesPanel(false);
+      if (e.key === "Escape") {
+        setShowRulesPanel(false);
+        setShowMessagePanel(false);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [showRulesPanel]);
+  }, [showRulesPanel, showMessagePanel]);
 
   async function handleCreateWar(input: { name: string; mode: WarMode; size?: number; leagueTier?: string; season?: string; round?: number }) {
     const war = await api.createWar({ ...input, ...(clanTag ? { clanTag } : {}) });
@@ -375,7 +387,28 @@ export default function CWLbaseAssigner(): React.ReactElement {
                   />
                 </div>
               )}
-              <RulesToggleButton open={showRulesPanel} count={ruleBreakers.breakers.filter((b) => !b.dismissed).length} onClick={() => setShowRulesPanel((v) => !v)} />
+              {showMessagePanel && (
+                <div className="pointer-events-auto max-h-[80vh] w-[min(480px,calc(100vw-7rem))] overflow-y-auto rounded-xl shadow-2xl">
+                  <AssignMessagePanel slots={state.slots} />
+                </div>
+              )}
+              <div className="flex flex-col gap-3">
+                <RulesToggleButton
+                  open={showRulesPanel}
+                  count={ruleBreakers.breakers.filter((b) => !b.dismissed).length}
+                  onClick={() => {
+                    setShowRulesPanel((v) => !v);
+                    setShowMessagePanel(false);
+                  }}
+                />
+                <MessageToggleButton
+                  open={showMessagePanel}
+                  onClick={() => {
+                    setShowMessagePanel((v) => !v);
+                    setShowRulesPanel(false);
+                  }}
+                />
+              </div>
             </div>
           </div>
         )}
@@ -405,9 +438,11 @@ export default function CWLbaseAssigner(): React.ReactElement {
                 {wars.map((w) => (
                   <option key={w._id} value={w._id}>
                     {w.name} ({w.mode})
+                    {w.battleEndTime ? (new Date(w.battleEndTime).getTime() > minuteNow ? ` · ${formatDuration(new Date(w.battleEndTime).getTime() - minuteNow, false)} left` : " · ended") : ""}
                   </option>
                 ))}
               </select>
+              {boardReady && state.war && <RoundTimer war={state.war} live={live} />}
               <button
                 onClick={() => {
                   setPreviewLeague(null);
